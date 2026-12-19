@@ -1,0 +1,88 @@
+# Tarefas do Projeto
+
+> **Meta:** modernização de tooling, empacotamento (`tsdown`) e estabilização de testes/segurança do `@heliomarpm/dl-stream`\
+> **Organização:** Prioridade simples | **Status:** em desenvolvimento | **Progresso:** 1/13 (7%) | **WIP:** 0/2 | **Atualizado em:** 2026-12-19
+
+## Em progresso
+
+(nenhuma)
+
+## Bloqueadas
+
+(nenhuma)
+
+## Backlog
+
+### Alta Prioridade
+
+- [ ] **T-002 · P1 · Revisar e remediar vulnerabilidades reportadas pelo `npm audit` (6 moderadas, 1 crítica)**
+  - Origem: upgrade | Dep.: nenhuma
+  - Ref: [package.json](../package.json), [package-lock.json](../package-lock.json)
+  - DoD: `npm audit` sem vulnerabilidades críticas ou mitigação formal documentada; `npm run build` e `npm test` permanecem verdes.
+- [ ] **T-007 · P1 · Aguardar `finish`/`error` do `WriteStream` em `Controller.downloadFile` e proteger divisão por zero em `elapsedTime === 0`**
+  - Origem: discovery | Dep.: T-003
+  - Ref: [Controller.ts](../src/core/Controller.ts#L63-L103)
+  - DoD: `downloadFile` só resolve após `writerStream` emitir `finish` (rejeitando em `error` do stream/writer); cálculo de velocidade evita `Infinity`/`NaN` quando `elapsedTime === 0`; testes unitários cobrem ambos os casos.
+
+### Média Prioridade
+
+- [ ] **T-003 · P2 · Corrigir tipagem `TS2345` do header `content-length` com `axios@1.22` em `Controller.ts`**
+  - Origem: upgrade | Dep.: nenhuma
+  - Ref: [Controller.ts](../src/core/Controller.ts#L82)
+  - DoD: `npm run typecheck` (`tsc --noEmit`) conclui com exit `0`.
+- [ ] **T-004 · P2 · Migrar chamadas `jest.*` para `vi.*` na suíte Vitest**
+  - Origem: upgrade | Dep.: T-003
+  - Ref: [controller.test.ts](../test/controller.test.ts#L12), [dm.test.ts](../test/dm.test.ts#L73), [utils.test.ts](../test/utils.test.ts#L53)
+  - DoD: todas as referências a `jest.fn`, `jest.spyOn`, `jest.setTimeout` e `jest.clearAllMocks` migradas para `vi.*` e `npm test` verde.
+- [ ] **T-008 · P2 · Evitar mutação de `this.axiosOptions` em `Controller` e definir cancelamento de streams ativos (`AbortController`) em `DownloadManager.cancel()`**
+  - Origem: discovery | Dep.: T-007
+  - Ref: [Controller.ts](../src/core/Controller.ts#L75), [DownloadManager.ts](../src/core/DownloadManager.ts#L68-L71)
+  - DoD: opções por item são mescladas em objeto local sem mutar a instância; comportamento de `cancel()` sobre streams em andamento definido e coberto por teste.
+- [ ] **T-012 · P2 · Substituir `axios` por `fetch` nativo do Node.js (com `Readable.fromWeb` e `AbortSignal`)**
+  - Origem: manual | Dep.: T-007
+  - Ref: [Controller.ts](../src/core/Controller.ts), [DownloadItem.ts](../src/core/interfaces/DownloadItem.ts), [package.json](../package.json)
+  - DoD: `axios` removido das dependências de runtime; `DownloadItem.options` migrado de `AxiosRequestConfig` para `RequestInit` (com timeout/cancelamento via `AbortSignal` e documentação de breaking change); `npm run typecheck`, `npm run build` e `npm test` verdes.
+
+### Baixa Prioridade
+
+- [ ] **T-005 · P3 · Limpar diagnósticos pré-existentes do Biome em `src/`**
+  - Origem: upgrade | Dep.: nenhuma
+  - Ref: [QueueManager.ts](../src/core/QueueManager.ts#L8), [index.ts](../src/core/utils/index.ts#L4)
+  - DoD: `npx biome check src` conclui sem erros.
+- [ ] **T-006 · P3 · Atualizar `typescript` de `^6.0.0` para `^7.x` após suporte oficial do `typedoc`**
+  - Origem: upgrade | Dep.: nenhuma
+  - Ref: [package.json](../package.json#L62)
+  - DoD: `typedoc` declara peer dependency compatível com `typescript@^7.x`, `npm install` resolve sem `--legacy-peer-deps` e `npm run typecheck` + `npm run build` passam.
+- [ ] **T-009 · P3 · Sincronizar `README.md` com a API e scripts reais e corrigir `docs:dev` (`predocs` ausente)**
+  - Origem: discovery | Dep.: nenhuma
+  - Ref: [README.md](../README.md), [package.json](../package.json#L48)
+  - DoD: removidas divergências (`resume()`, `Helpers`, "Zero runtime dependencies", scripts `commit`/`release:test`) e `npm run docs:dev` corrigido ou documentado.
+- [ ] **T-010 · P3 · Definir destino de `QueueManager.ts` e `QueueItem.ts` (finalizar/exportar ou remover)**
+  - Origem: discovery | Dep.: nenhuma
+  - Ref: [QueueManager.ts](../src/core/QueueManager.ts), [QueueItem.ts](../src/core/interfaces/QueueItem.ts)
+  - DoD: decisão aplicada no código (finalizado e exportado com testes sem erros do Biome, ou removido sem quebrar build/testes).
+- [ ] **T-011 · P3 · Atualizar GitHub Actions antigas em `codeql.yml` e `dependency-review.yml`**
+  - Origem: discovery | Dep.: nenhuma
+  - Ref: [codeql.yml](../.github/workflows/codeql.yml), [dependency-review.yml](../.github/workflows/dependency-review.yml)
+  - DoD: `actions/checkout`, `github/codeql-action/*` e `actions/dependency-review-action` atualizadas para versões suportadas.
+- [ ] **T-013 · P3 · Avaliar substituição da dependência `async` (`async.queue`) por fila nativa em TypeScript**
+  - Origem: manual | Dep.: nenhuma
+  - Ref: [DownloadManager.ts](../src/core/DownloadManager.ts), [QueueManager.ts](../src/core/QueueManager.ts), [package.json](../package.json)
+  - DoD: viabilidade avaliada comparando controle de concorrência, `pause`/`resume`/`kill`/`drain` e tratamento de erros; decisão documentada (e, se aprovado, `async` e `@types/async` removidos atingindo zero dependências de runtime).
+
+## Rascunhos
+
+> Ideias embrionárias sem escopo fechado (fora da contagem de progresso e sem ID `T-NNN` até promoção).
+
+(nenhum)
+
+## Concluídas recentemente
+
+- [x] **T-001 · P2 · Modernizar build do pacote para `tsdown` (dual ESM + CJS, `dts`, `exports` e CI Node 24)** (2026-12-19)
+  - Origem: upgrade | Dep.: nenhuma
+  - Arquivos: [tsdown.config.ts](../tsdown.config.ts), [package.json](../package.json), [index.ts](../src/core/interfaces/index.ts), [vitest.config.ts](../vitest.config.ts), [publish.yml](../.github/workflows/publish.yml), [.npmignore](../.npmignore)
+  - Evidência: `npm run build` (exit 0), smoke tests ESM (`dist/index.mjs`) e CJS (`dist/index.cjs`) verdes, `npm pack --dry-run` validado (10 arquivos).
+
+## Canceladas
+
+(nenhuma)
