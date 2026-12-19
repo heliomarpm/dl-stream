@@ -2,9 +2,18 @@
   "name": "@heliomarpm/dl-stream",
   "version": "0.1.10",
   "description": "Simple library for queuing downloads",
-  "main": "dist/index.js",
-  "types": "dist/index.d.ts",
-  "author": "Heliomar P. Marques",
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.cts",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "author": {
+    "name": "Heliomar P. Marques",
+    "email": "heliomarpm@proton.me",
+    "url": "https://navto.me/heliomarpm"
+  },
   "license": "MIT",
   "bugs": {
     "url": "https://github.com/heliomarpm/dl-stream/issues"
@@ -27,29 +36,44 @@
     "dist/**/*"
   ],
   "scripts": {
-    "start": "ts-node src/index.ts",
+    "check": "biome check --write",
+    "lint": "biome lint --write",
+    "format": "biome format --write",
+    "test": "vitest --no-watch",
+    "test:c": "vitest --no-watch --coverage",
+    "test:ex": "tsx test/example.ts",
+    "start": "tsx src/index.ts",
     "prebuild": "rimraf dist",
-    "build:dev": "tsc -p tsconfig.json",
-    "build": "tsc -p tsconfig.prod.json",
-    "test": "jest --detectOpenHandles",
-    "test:c": "jest --coverage --detectOpenHandles",
-    "test:ex": "ts-node test/example.ts",
-    "release": "node ./cmd/modules/release/index.js",
-    "compodoc": "rimraf documentation && npx compodoc -p tsconfig.doc.json --disableCoverage"
+    "build:dev": "tsdown --sourcemap --watch",
+    "build": "tsdown",
+    "typecheck": "tsc --noEmit",
+    "predocs": "typedoc",
+    "docs": "vitepress build .docs",
+    "docs:dev": "npm run predocs && vitepress dev .docs",
+    "clean": "rm -rf node_modules coverage dist .docs/.vitepress/cache .docs/.vitepress/dist .docs/app",
+    "postclean": "npm cache clean --force"
   },
   "devDependencies": {
-    "@compodoc/compodoc": "^1.1.22",
-    "@types/async": "^3.2.20",
-    "@types/jest": "^29.5.3",
-    "jest": "^29.6.2",
-    "open": "^9.1.0",
-    "rimraf": "^5.0.5",
-    "semver": "^7.5.4",
-    "ts-jest": "^29.1.1",
-    "ts-node": "^10.9.1"
+    "@biomejs/biome": "^2.6.11",
+    "@types/async": "^3.2.26",
+    "@types/node": "^26.6.12",
+    "rimraf": "^6.1.5",
+    "tsdown": "^0.23.11",
+    "tsx": "^4.23.16",
+    "typedoc": "^0.28.20",
+    "typedoc-vitepress-theme": "^1.1.4",
+    "vitepress": "^1.6.4",
+    "vitest": "^5.1.2"
   },
   "dependencies": {
-    "async": "^3.2.4",
-    "axios": "^1.4.0"
+    "async": "^3.2.6",
+    "axios": "^1.22.0"
+  },
+  "exports": {
+    ".": {
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.cjs"
+    },
+    "./package.json": "./package.json"
   }
 }

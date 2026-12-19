@@ -15,12 +15,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-
       # PUBLICANDO EM NPM
       - name: Setup Node NPM
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@v4
         with:
-          node-version: '>=16.8.0'
+          node-version: 24
           registry-url: https://registry.npmjs.org/
           scope: "@heliomarpm"
 
@@ -40,9 +39,9 @@ jobs:
 
       # PUBLICANDO EM GITHUB PACKAGE
       - name: Setup Node GPR
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@v4
         with:
-          node-version: 16
+          node-version: 24
           registry-url: https://npm.pkg.github.com/
           scope: "@heliomarpm"
 
