@@ -3,7 +3,8 @@
 > Atualizado em: 2026-12-19
 
 ## Propósito
-Biblioteca Node.js em TypeScript para gerenciamento de downloads HTTP em fila com concorrência configurável via streams (`axios` + `node:fs`), emitindo eventos de progresso (percentual e velocidade formatada), erro e conclusão.
+
+Biblioteca Node.js em TypeScript para gerenciamento de downloads HTTP em fila com concorrência configurável via streams (`fetch` nativo + `node:fs`), emitindo eventos de progresso (percentual e velocidade formatada), erro e conclusão.
 
 ## Stack
 
@@ -13,7 +14,7 @@ Biblioteca Node.js em TypeScript para gerenciamento de downloads HTTP em fila co
 | Linguagem | TypeScript | `^6.0.0` (fixado por compatibilidade com `typedoc@^0.28.20`) | [package.json](../package.json) |
 | Bundler | `tsdown` | `^0.23.11` (saída dual ESM + CJS + `.d.mts`/`.d.cts`) | [tsdown.config.ts](../tsdown.config.ts) |
 | Fila / Concorrência | `async` | `^3.2.6` | [package.json](../package.json) |
-| Cliente HTTP (stream) | `axios` | `^1.22.0` | [package.json](../package.json) |
+| Cliente HTTP (stream) | `fetch` nativo (`node:stream/web` + `pipeline`) | Built-in (Node.js `>=20.0.0`) | [Controller.ts](../src/core/Controller.ts) |
 | Testes | Vitest | `^5.1.2` | [vitest.config.ts](../vitest.config.ts) |
 | Linter / Formatador | Biome | `^2.6.11` | [biome.json](../biome.json) |
 | Documentação | TypeDoc + VitePress | `^0.28.20` / `^1.6.4` | [typedoc.json](../typedoc.json) |

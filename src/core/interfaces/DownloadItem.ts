@@ -1,10 +1,13 @@
-import type { AxiosRequestConfig } from "axios";
+export interface DownloadRequestOptions extends RequestInit {
+	/** Request timeout in milliseconds. Defaults to 5000ms. */
+	timeout?: number;
+}
 
 interface DownloadItem {
 	url: string;
 	directory?: string;
 	fileName?: string;
-	options?: AxiosRequestConfig;
+	options?: DownloadRequestOptions;
 }
 
 export default DownloadItem;

@@ -66,8 +66,7 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
-    "async": "^3.2.6",
-    "axios": "^1.22.0"
+    "async": "^3.2.6"
   },
   "exports": {
     ".": {

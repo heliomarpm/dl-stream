@@ -1,78 +1,99 @@
-import axios from "axios";
-import { EventEmitter } from "events";
-import fs from "fs";
-import DownloadManager, { DownloadStatus } from "../src";
+import { existsSync, readFileSync, rmSync } from "node:fs";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
 import { Controller } from "../src/core/Controller";
-import type { DownloadItem } from "../src/core/interfaces";
-import { images } from "./images";
+import type { DownloadItem, DownloadProgress } from "../src/core/interfaces";
+
+const TEST_DIR = "./output_tests/controller";
 
 describe("Controller", () => {
 	let controller: Controller;
-	jest.setTimeout(10000); // Definir o tempo limite para 10 segundos
 
 	beforeEach(() => {
 		controller = new Controller();
 	});
 
+	afterEach(() => {
+		vi.restoreAllMocks();
+		if (existsSync(TEST_DIR)) {
+			rmSync(TEST_DIR, { recursive: true, force: true });
+		}
+	});
+
 	describe("downloadFile", () => {
-		// throws an error if file name is not found
-		it("should throw an error if file name is not found when given a DownloadItem without fileName or URL without file name", async () => {
-			// Arrange
-			const controller = new Controller();
+		it("should throw FILE_NOT_FOUND when item has no fileName and URL has no file name", async () => {
 			const item: DownloadItem = {
 				url: "https://example.com/",
 			};
 
-			// Act and Assert
 			await expect(controller.downloadFile(item)).rejects.toThrow("FILE_NOT_FOUND");
 		});
 
-		// throws an error if an error occurs during download
-		it("should throw an error if an error occurs during download", async () => {
-			// Arrange
-			const controller = new Controller();
+		it("should throw an error when fetch rejects", async () => {
 			const item: DownloadItem = {
 				url: "https://example.com/file.txt",
+				directory: TEST_DIR,
 			};
 
-			// Mock axios.get to throw an error
-			jest.spyOn(axios, "get").mockRejectedValue(new Error("Download Error"));
+			vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("Download Error"));
 
-			// Act and Assert
 			await expect(controller.downloadFile(item)).rejects.toThrow("Download Error");
-
-			// Restore the original implementation of axios.get
-			jest.restoreAllMocks();
 		});
 
-		it("should download a file and save it to the specified directory with the specified file name", async () => {
+		it("should throw on non-OK HTTP response without creating output file", async () => {
 			const item: DownloadItem = {
-				url: "https://example.com/file.txt",
-				directory: "./output_tests/downloads",
-				fileName: "file.txt",
-				options: {
-					timeout: 10000,
-				},
+				url: "https://example.com/missing.txt",
+				directory: TEST_DIR,
+				fileName: "missing.txt",
+				options: { timeout: 10000 },
 			};
-			await expect(controller.downloadFile(item)).rejects.toThrow();
 
-			// await controller.downloadFile(item);
+			vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 404, statusText: "Not Found" }));
 
-			// // Assert that the file is downloaded and saved to the specified directory with the specified file name
-			// // You can use any assertion library here, such as Jest's expect
-			// expect(fs.existsSync(`${item.directory}/${item.fileName}`)).toBe(false);
+			await expect(controller.downloadFile(item)).rejects.toThrow("HTTP_404: Not Found");
+			expect(existsSync(`${TEST_DIR}/missing.txt`)).toBe(false);
 		});
 
-		it("should download a file and save it to the specified directory with the specified file name", async () => {
+		it("should stream response to disk and emit valid progress updates", async () => {
+			const payload = new TextEncoder().encode("hello dl-stream!");
+			const stream = new ReadableStream<Uint8Array>({
+				start(streamController) {
+					streamController.enqueue(payload.slice(0, 6));
+					streamController.enqueue(payload.slice(6));
+					streamController.close();
+				},
+			});
+
+			const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+				new Response(stream, {
+					status: 200,
+					headers: { "content-length": String(payload.byteLength) },
+				})
+			);
+
+			const progressEvents: DownloadProgress[] = [];
+			controller.onProgress((progress) => {
+				progressEvents.push({ ...progress, speed: { ...progress.speed } });
+			});
+
 			const item: DownloadItem = {
-				url: "https://nono.imgix.net/img/u/sketch-210608-freediving-c4-chanteclair-absolute-cleaner-extreme-antifog-products.jpg?ixlib=php-3.3.0",
-				directory: "./output_tests/downloads",
-				fileName: "imagem.jpg",
+				url: "https://example.com/sample.txt",
+				directory: TEST_DIR,
+				fileName: "sample.txt",
+				options: { headers: { "x-test": "1" }, timeout: 3000 },
 			};
 
 			await controller.downloadFile(item);
 
-			expect(fs.existsSync(`${item.directory}/${item.fileName}`)).toBe(true);
+			expect(fetchSpy).toHaveBeenCalledOnce();
+			expect(existsSync(`${TEST_DIR}/sample.txt`)).toBe(true);
+			expect(readFileSync(`${TEST_DIR}/sample.txt`, "utf8")).toBe("hello dl-stream!");
+			expect(progressEvents.length).toBeGreaterThanOrEqual(1);
+			for (const event of progressEvents) {
+				expect(Number.isFinite(event.speed.value)).toBe(true);
+				expect(Number.isFinite(event.percentage)).toBe(true);
+			}
+			expect(progressEvents.at(-1)?.percentage).toBe(100);
 		});
 	});
 });

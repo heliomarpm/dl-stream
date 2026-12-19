@@ -1,7 +1,7 @@
 # Tarefas do Projeto
 
 > **Meta:** modernização de tooling, empacotamento (`tsdown`) e estabilização de testes/segurança do `@heliomarpm/dl-stream`\
-> **Organização:** Prioridade simples | **Status:** em desenvolvimento | **Progresso:** 1/13 (7%) | **WIP:** 0/2 | **Atualizado em:** 2026-12-19
+> **Organização:** Prioridade simples | **Status:** em desenvolvimento | **Progresso:** 3/12 (25%) | **WIP:** 0/2 | **Atualizado em:** 2026-12-19
 
 ## Em progresso
 
@@ -19,29 +19,17 @@
   - Origem: upgrade | Dep.: nenhuma
   - Ref: [package.json](../package.json), [package-lock.json](../package-lock.json)
   - DoD: `npm audit` sem vulnerabilidades críticas ou mitigação formal documentada; `npm run build` e `npm test` permanecem verdes.
-- [ ] **T-007 · P1 · Aguardar `finish`/`error` do `WriteStream` em `Controller.downloadFile` e proteger divisão por zero em `elapsedTime === 0`**
-  - Origem: discovery | Dep.: T-003
-  - Ref: [Controller.ts](../src/core/Controller.ts#L63-L103)
-  - DoD: `downloadFile` só resolve após `writerStream` emitir `finish` (rejeitando em `error` do stream/writer); cálculo de velocidade evita `Infinity`/`NaN` quando `elapsedTime === 0`; testes unitários cobrem ambos os casos.
 
 ### Média Prioridade
 
-- [ ] **T-003 · P2 · Corrigir tipagem `TS2345` do header `content-length` com `axios@1.22` em `Controller.ts`**
-  - Origem: upgrade | Dep.: nenhuma
-  - Ref: [Controller.ts](../src/core/Controller.ts#L82)
-  - DoD: `npm run typecheck` (`tsc --noEmit`) conclui com exit `0`.
 - [ ] **T-004 · P2 · Migrar chamadas `jest.*` para `vi.*` na suíte Vitest**
-  - Origem: upgrade | Dep.: T-003
+  - Origem: upgrade | Dep.: nenhuma
   - Ref: [controller.test.ts](../test/controller.test.ts#L12), [dm.test.ts](../test/dm.test.ts#L73), [utils.test.ts](../test/utils.test.ts#L53)
   - DoD: todas as referências a `jest.fn`, `jest.spyOn`, `jest.setTimeout` e `jest.clearAllMocks` migradas para `vi.*` e `npm test` verde.
 - [ ] **T-008 · P2 · Evitar mutação de `this.axiosOptions` em `Controller` e definir cancelamento de streams ativos (`AbortController`) em `DownloadManager.cancel()`**
   - Origem: discovery | Dep.: T-007
   - Ref: [Controller.ts](../src/core/Controller.ts#L75), [DownloadManager.ts](../src/core/DownloadManager.ts#L68-L71)
   - DoD: opções por item são mescladas em objeto local sem mutar a instância; comportamento de `cancel()` sobre streams em andamento definido e coberto por teste.
-- [ ] **T-012 · P2 · Substituir `axios` por `fetch` nativo do Node.js (com `Readable.fromWeb` e `AbortSignal`)**
-  - Origem: manual | Dep.: T-007
-  - Ref: [Controller.ts](../src/core/Controller.ts), [DownloadItem.ts](../src/core/interfaces/DownloadItem.ts), [package.json](../package.json)
-  - DoD: `axios` removido das dependências de runtime; `DownloadItem.options` migrado de `AxiosRequestConfig` para `RequestInit` (com timeout/cancelamento via `AbortSignal` e documentação de breaking change); `npm run typecheck`, `npm run build` e `npm test` verdes.
 
 ### Baixa Prioridade
 
@@ -78,6 +66,14 @@
 
 ## Concluídas recentemente
 
+- [x] **T-012 · P2 · Substituir `axios` por `fetch` nativo do Node.js (com `Readable.fromWeb` e `AbortSignal`)** (2026-12-19)
+  - Origem: manual | Dep.: T-007
+  - Arquivos: [Controller.ts](../src/core/Controller.ts), [DownloadItem.ts](../src/core/interfaces/DownloadItem.ts), [index.ts](../src/core/interfaces/index.ts), [controller.test.ts](../test/controller.test.ts), [package.json](../package.json), [package-lock.json](../package-lock.json)
+  - Evidência: `axios` removido (`removed 26 packages`), `npm run typecheck` (exit 0), `npm run build` (exit 0), `npx vitest run test/controller.test.ts` (4/4 passaram), `npx biome check` (0 erros) e smoke tests ESM/CJS verdes.
+- [x] **T-007 · P1 · Aguardar `finish`/`error` do `WriteStream` em `Controller.downloadFile` e proteger divisão por zero em `elapsedTime === 0`** (2026-12-19)
+  - Origem: discovery | Dep.: nenhuma
+  - Arquivos: [Controller.ts](../src/core/Controller.ts), [controller.test.ts](../test/controller.test.ts)
+  - Evidência: resolvido em conjunto com `T-012` usando `stream/promises` `pipeline` e piso de `0.001s` em `elapsedSeconds`; coberto por `test/controller.test.ts` (4/4 passaram).
 - [x] **T-001 · P2 · Modernizar build do pacote para `tsdown` (dual ESM + CJS, `dts`, `exports` e CI Node 24)** (2026-12-19)
   - Origem: upgrade | Dep.: nenhuma
   - Arquivos: [tsdown.config.ts](../tsdown.config.ts), [package.json](../package.json), [index.ts](../src/core/interfaces/index.ts), [vitest.config.ts](../vitest.config.ts), [publish.yml](../.github/workflows/publish.yml), [.npmignore](../.npmignore)
@@ -85,4 +81,5 @@
 
 ## Canceladas
 
-(nenhuma)
+- [ ] **T-003 · P2 · [CANCELADA] Corrigir tipagem `TS2345` do header `content-length` com `axios@1.22` em `Controller.ts`**
+  - Justificativa: substituída por `T-012` — `axios` foi removido e substituído por `fetch` nativo (`response.headers.get("content-length")`).
