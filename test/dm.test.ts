@@ -1,3 +1,4 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import DownloadManager, { type DownloadItem, DownloadStatus } from "../src";
 import { images } from "./images";
 
@@ -6,6 +7,10 @@ describe("DownloadManager", () => {
 
 	beforeEach(() => {
 		dm = new DownloadManager(3);
+	});
+
+	afterEach(() => {
+		vi.restoreAllMocks();
 	});
 
 	it("should enqueue an item correctly", () => {
@@ -70,14 +75,14 @@ describe("DownloadManager", () => {
 	});
 
 	it("should throw an error when the callback function throws an error", () => {
-		const callback = jest.fn(() => {
+		const callback = vi.fn(() => {
 			throw new Error("Callback error");
 		});
 
 		dm.onComplete(callback);
 		dm.start();
 
-		expect(callback).toThrowError("Callback error");
+		expect(callback).toThrow("Callback error");
 	});
 
 	it("should cancel the download successfully", () => {
@@ -88,7 +93,7 @@ describe("DownloadManager", () => {
 			fileName: "",
 		};
 
-		dm.enqueueItem(task as DownloadItem);
+		dm.enqueueItem(task);
 		expect(dm.queueCount()).toBeGreaterThanOrEqual(1);
 
 		dm.cancel();
@@ -97,7 +102,7 @@ describe("DownloadManager", () => {
 
 	it("should cancel the download tasks when cancel() is called", () => {
 		// Given
-		const queueKillSpy = jest.spyOn(dm["queue"], "kill");
+		const queueKillSpy = vi.spyOn(dm["queue"], "kill");
 
 		// When
 		dm.cancel();
@@ -108,7 +113,7 @@ describe("DownloadManager", () => {
 
 	it("should resume the paused download tasks when resume() is called", () => {
 		// Given
-		const queueResumeSpy = jest.spyOn(dm["queue"], "resume");
+		const queueResumeSpy = vi.spyOn(dm["queue"], "resume");
 
 		// When
 		dm.start();
@@ -119,7 +124,7 @@ describe("DownloadManager", () => {
 
 	it("should pause the download tasks when pause() is called", () => {
 		// Given
-		const queuePauseSpy = jest.spyOn(dm["queue"], "pause");
+		const queuePauseSpy = vi.spyOn(dm["queue"], "pause");
 
 		// When
 		dm.pause();
