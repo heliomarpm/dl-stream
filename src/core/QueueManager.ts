@@ -1,12 +1,12 @@
 import { EventEmitter } from "node:events";
-import async from "async";
 
 import type DownloadManager from "./DownloadManager";
 import type { DownloadItem, DownloadProgress } from "./interfaces";
 import { DownloadStatus } from "./types";
+import { TaskQueue } from "./utils/TaskQueue";
 
 class QueueManager extends EventEmitter {
-	private queue!: async.QueueObject<DownloadManager>;
+	private queue!: TaskQueue<DownloadManager>;
 	private status: DownloadStatus = DownloadStatus.QUEUED;
 
 	constructor(concurrency = 1) {
@@ -18,21 +18,18 @@ class QueueManager extends EventEmitter {
 	private initializeQueue(concurrency: number) {
 		const _concurrency = Math.max(1, concurrency);
 
-		this.queue = async.queue(this.handleDownload.bind(this), _concurrency);
+		this.queue = new TaskQueue<DownloadManager>(this.handleDownload.bind(this), _concurrency);
 		this.queue.pause();
 		this.queue.drain(this.handleQueueDrain.bind(this));
 		this.queue.error(this.handleQueueError.bind(this));
 	}
 
-	private async handleDownload(item: DownloadManager, callback: (error?: unknown | null, item?: DownloadManager) => void) {
-		try {
+	private handleDownload(item: DownloadManager): Promise<void> {
+		return new Promise<void>((resolve, reject) => {
+			item.onComplete(resolve);
+			item.onError((err) => reject(err));
 			item.start();
-			item.onComplete(() => {
-				callback();
-			});
-		} catch (error) {
-			callback(error, item);
-		}
+		});
 	}
 
 	private handleQueueError(error: Error, item: DownloadManager) {

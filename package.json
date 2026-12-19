@@ -6,9 +6,6 @@
   "main": "./dist/index.cjs",
   "module": "./dist/index.mjs",
   "types": "./dist/index.d.cts",
-  "engines": {
-    "node": ">=20.0.0"
-  },
   "author": {
     "name": "Heliomar P. Marques",
     "email": "heliomarpm@proton.me",
@@ -35,6 +32,9 @@
   "files": [
     "dist/**/*"
   ],
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "check": "biome check --write",
     "lint": "biome lint --write",
@@ -55,7 +55,6 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.11",
-    "@types/async": "^3.2.26",
     "@types/node": "^26.6.12",
     "rimraf": "^6.1.5",
     "tsdown": "^0.23.11",
@@ -64,9 +63,6 @@
     "typedoc-vitepress-theme": "^1.1.4",
     "vitepress": "^1.6.4",
     "vitest": "^5.1.2"
-  },
-  "dependencies": {
-    "async": "^3.2.6"
   },
   "exports": {
     ".": {

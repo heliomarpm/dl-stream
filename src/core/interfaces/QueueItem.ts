@@ -1,7 +1,8 @@
 import type DownloadManager from "../DownloadManager";
+import type { TaskQueue } from "../utils/TaskQueue";
 
 interface QueueItem {
-	queue: async.QueueObject<DownloadManager>;
+	queue: TaskQueue<DownloadManager>;
 	onComplete?: () => void;
 }
 

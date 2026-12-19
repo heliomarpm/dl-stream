@@ -1,7 +1,7 @@
 # Tarefas do Projeto
 
 > **Meta:** modernização de tooling, empacotamento (`tsdown`) e estabilização de testes/segurança do `@heliomarpm/dl-stream`\
-> **Organização:** Prioridade simples | **Status:** em desenvolvimento | **Progresso:** 3/12 (25%) | **WIP:** 0/2 | **Atualizado em:** 2026-12-19
+> **Organização:** Prioridade simples | **Status:** em desenvolvimento | **Progresso:** 5/12 (41%) | **WIP:** 0/2 | **Atualizado em:** 2026-12-19
 
 ## Em progresso
 
@@ -22,10 +22,6 @@
 
 ### Média Prioridade
 
-- [ ] **T-004 · P2 · Migrar chamadas `jest.*` para `vi.*` na suíte Vitest**
-  - Origem: upgrade | Dep.: nenhuma
-  - Ref: [controller.test.ts](../test/controller.test.ts#L12), [dm.test.ts](../test/dm.test.ts#L73), [utils.test.ts](../test/utils.test.ts#L53)
-  - DoD: todas as referências a `jest.fn`, `jest.spyOn`, `jest.setTimeout` e `jest.clearAllMocks` migradas para `vi.*` e `npm test` verde.
 - [ ] **T-008 · P2 · Evitar mutação de `this.axiosOptions` em `Controller` e definir cancelamento de streams ativos (`AbortController`) em `DownloadManager.cancel()`**
   - Origem: discovery | Dep.: T-007
   - Ref: [Controller.ts](../src/core/Controller.ts#L75), [DownloadManager.ts](../src/core/DownloadManager.ts#L68-L71)
@@ -53,10 +49,6 @@
   - Origem: discovery | Dep.: nenhuma
   - Ref: [codeql.yml](../.github/workflows/codeql.yml), [dependency-review.yml](../.github/workflows/dependency-review.yml)
   - DoD: `actions/checkout`, `github/codeql-action/*` e `actions/dependency-review-action` atualizadas para versões suportadas.
-- [ ] **T-013 · P3 · Avaliar substituição da dependência `async` (`async.queue`) por fila nativa em TypeScript**
-  - Origem: manual | Dep.: nenhuma
-  - Ref: [DownloadManager.ts](../src/core/DownloadManager.ts), [QueueManager.ts](../src/core/QueueManager.ts), [package.json](../package.json)
-  - DoD: viabilidade avaliada comparando controle de concorrência, `pause`/`resume`/`kill`/`drain` e tratamento de erros; decisão documentada (e, se aprovado, `async` e `@types/async` removidos atingindo zero dependências de runtime).
 
 ## Rascunhos
 
@@ -66,6 +58,14 @@
 
 ## Concluídas recentemente
 
+- [x] **T-013 · P3 · Substituir a dependência `async` (`async.queue`) por fila nativa em TypeScript (`TaskQueue`)** (2026-12-19)
+  - Origem: manual | Dep.: nenhuma
+  - Arquivos: [TaskQueue.ts](../src/core/utils/TaskQueue.ts), [DownloadManager.ts](../src/core/DownloadManager.ts), [QueueManager.ts](../src/core/QueueManager.ts), [QueueItem.ts](../src/core/interfaces/QueueItem.ts), [queue.test.ts](../test/queue.test.ts), [package.json](../package.json), [package-lock.json](../package-lock.json)
+  - Evidência: `async` e `@types/async` removidos (zero dependências de runtime), `npm test` (4/4 suites, 42/42 testes passaram), `npm run typecheck` (exit 0), `npm run build` (exit 0), `npx biome check` (0 erros) e smoke tests ESM/CJS verdes.
+- [x] **T-004 · P2 · Migrar chamadas `jest.*` para `vi.*` na suíte Vitest** (2026-12-19)
+  - Origem: upgrade | Dep.: nenhuma
+  - Arquivos: [controller.test.ts](../test/controller.test.ts), [dm.test.ts](../test/dm.test.ts), [utils.test.ts](../test/utils.test.ts)
+  - Evidência: `npm test` (3/3 suites, 38/38 testes passaram), `npm run typecheck` (exit 0), `npm run build` (exit 0) e `npx biome check` nos 3 arquivos (0 erros).
 - [x] **T-012 · P2 · Substituir `axios` por `fetch` nativo do Node.js (com `Readable.fromWeb` e `AbortSignal`)** (2026-12-19)
   - Origem: manual | Dep.: T-007
   - Arquivos: [Controller.ts](../src/core/Controller.ts), [DownloadItem.ts](../src/core/interfaces/DownloadItem.ts), [index.ts](../src/core/interfaces/index.ts), [controller.test.ts](../test/controller.test.ts), [package.json](../package.json), [package-lock.json](../package-lock.json)

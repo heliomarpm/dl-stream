@@ -1,14 +1,14 @@
 import { EventEmitter } from "node:events";
-import async from "async";
 
 import { Controller } from "./Controller";
 import type { DownloadItem, DownloadProgress } from "./interfaces";
 import { DownloadStatus } from "./types";
 import { ConsoleLog } from "./utils";
+import { TaskQueue } from "./utils/TaskQueue";
 
 class DownloadManager {
 	private events: EventEmitter;
-	private queue!: async.QueueObject<DownloadItem>;
+	private queue!: TaskQueue<DownloadItem>;
 	private status: DownloadStatus = DownloadStatus.QUEUED;
 	private consoleLog: ConsoleLog;
 	private displayLog: boolean;
@@ -24,26 +24,20 @@ class DownloadManager {
 	private initializeQueue(concurrency: number) {
 		const _concurrency = Math.max(1, concurrency);
 
-		this.queue = async.queue(this.handleDownload.bind(this), _concurrency);
+		this.queue = new TaskQueue<DownloadItem>(this.handleDownload.bind(this), _concurrency);
 		this.queue.pause();
 		this.queue.drain(this.handleQueueDrain.bind(this));
 		this.queue.error(this.handleQueueError.bind(this));
 	}
 
-	private async handleDownload(item: DownloadItem, callback: (error?: unknown | null, item?: DownloadItem) => void) {
+	private async handleDownload(item: DownloadItem): Promise<void> {
 		this.status = DownloadStatus.DOWNLOADING;
 
-		try {
-			const controller = new Controller(this.displayLog);
-			controller.onProgress((progress: DownloadProgress) => {
-				this.events.emit("progress", progress);
-			});
-			await controller.downloadFile(item);
-
-			callback();
-		} catch (error: unknown) {
-			callback(error, item);
-		}
+		const controller = new Controller(this.displayLog);
+		controller.onProgress((progress: DownloadProgress) => {
+			this.events.emit("progress", progress);
+		});
+		await controller.downloadFile(item);
 	}
 
 	private handleQueueError(error: Error, item: DownloadItem) {

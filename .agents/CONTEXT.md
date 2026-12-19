@@ -13,7 +13,7 @@ Biblioteca Node.js em TypeScript para gerenciamento de downloads HTTP em fila co
 | Runtime alvo | Node.js | `>=20.0.0` (build `tsdown`: `^22.18.0 \|\| ^24.11.0 \|\| >=26.0.0`) | [package.json](../package.json) / [publish.yml](../.github/workflows/publish.yml) |
 | Linguagem | TypeScript | `^6.0.0` (fixado por compatibilidade com `typedoc@^0.28.20`) | [package.json](../package.json) |
 | Bundler | `tsdown` | `^0.23.11` (saída dual ESM + CJS + `.d.mts`/`.d.cts`) | [tsdown.config.ts](../tsdown.config.ts) |
-| Fila / Concorrência | `async` | `^3.2.6` | [package.json](../package.json) |
+| Fila / Concorrência | `TaskQueue` nativo em TypeScript (zero dependências de runtime) | Interno | [TaskQueue.ts](../src/core/utils/TaskQueue.ts) |
 | Cliente HTTP (stream) | `fetch` nativo (`node:stream/web` + `pipeline`) | Built-in (Node.js `>=20.0.0`) | [Controller.ts](../src/core/Controller.ts) |
 | Testes | Vitest | `^5.1.2` | [vitest.config.ts](../vitest.config.ts) |
 | Linter / Formatador | Biome | `^2.6.11` | [biome.json](../biome.json) |
