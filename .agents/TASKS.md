@@ -1,7 +1,7 @@
 # Tarefas do Projeto
 
 > **Meta:** modernização de tooling, empacotamento (`tsdown`) e estabilização de testes/segurança do `@heliomarpm/dl-stream`\
-> **Organização:** Prioridade simples | **Status:** em desenvolvimento | **Progresso:** 5/12 (41%) | **WIP:** 0/2 | **Atualizado em:** 2026-12-19
+> **Organização:** Prioridade simples | **Status:** em desenvolvimento | **Progresso:** 6/12 (50%) | **WIP:** 0/2 | **Atualizado em:** 2026-12-19
 
 ## Em progresso
 
@@ -15,10 +15,7 @@
 
 ### Alta Prioridade
 
-- [ ] **T-002 · P1 · Revisar e remediar vulnerabilidades reportadas pelo `npm audit` (6 moderadas, 1 crítica)**
-  - Origem: upgrade | Dep.: nenhuma
-  - Ref: [package.json](../package.json), [package-lock.json](../package-lock.json)
-  - DoD: `npm audit` sem vulnerabilidades críticas ou mitigação formal documentada; `npm run build` e `npm test` permanecem verdes.
+(nenhuma)
 
 ### Média Prioridade
 
@@ -58,6 +55,10 @@
 
 ## Concluídas recentemente
 
+- [x] **T-002 · P1 · Revisar e remediar vulnerabilidades reportadas pelo `npm audit` (6 moderadas, 1 crítica)** (2026-12-19)
+  - Origem: upgrade | Dep.: nenhuma
+  - Arquivos: [OPERATIONS.md](./OPERATIONS.md)
+  - Evidência: `npm audit --omit=dev` reportou **0 vulnerabilidades** em produção; as 7 vulnerabilidades de `devDependencies` (toolchain de docs: `vitepress@1.6.4` -> `vite`/`esbuild` e `typedoc@0.28.20` -> `minimatch`) tiveram mitigação formal documentada em [OPERATIONS.md](./OPERATIONS.md) (sem `npm audit fix --force`); `npm run build` e `npm test` verdes.
 - [x] **T-013 · P3 · Substituir a dependência `async` (`async.queue`) por fila nativa em TypeScript (`TaskQueue`)** (2026-12-19)
   - Origem: manual | Dep.: nenhuma
   - Arquivos: [TaskQueue.ts](../src/core/utils/TaskQueue.ts), [DownloadManager.ts](../src/core/DownloadManager.ts), [QueueManager.ts](../src/core/QueueManager.ts), [QueueItem.ts](../src/core/interfaces/QueueItem.ts), [queue.test.ts](../test/queue.test.ts), [package.json](../package.json), [package-lock.json](../package-lock.json)
