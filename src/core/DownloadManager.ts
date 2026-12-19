@@ -9,6 +9,7 @@ import { TaskQueue } from "./utils/TaskQueue";
 class DownloadManager {
 	private events: EventEmitter;
 	private queue!: TaskQueue<DownloadItem>;
+	private activeAbortControllers = new Set<AbortController>();
 	private status: DownloadStatus = DownloadStatus.QUEUED;
 	private consoleLog: ConsoleLog;
 	private displayLog: boolean;
@@ -33,11 +34,29 @@ class DownloadManager {
 	private async handleDownload(item: DownloadItem): Promise<void> {
 		this.status = DownloadStatus.DOWNLOADING;
 
-		const controller = new Controller(this.displayLog);
-		controller.onProgress((progress: DownloadProgress) => {
-			this.events.emit("progress", progress);
-		});
-		await controller.downloadFile(item);
+		const abortController = new AbortController();
+		this.activeAbortControllers.add(abortController);
+
+		const userSignal = item.options?.signal;
+		const signal = userSignal ? AbortSignal.any([userSignal, abortController.signal]) : abortController.signal;
+
+		try {
+			const controller = new Controller(this.displayLog);
+			controller.onProgress((progress: DownloadProgress) => {
+				this.events.emit("progress", progress);
+			});
+			await controller.downloadFile({
+				...item,
+				options: { ...item.options, signal },
+			});
+		} catch (error: unknown) {
+			if (abortController.signal.aborted) {
+				return;
+			}
+			throw error;
+		} finally {
+			this.activeAbortControllers.delete(abortController);
+		}
 	}
 
 	private handleQueueError(error: Error, item: DownloadItem) {
@@ -64,6 +83,10 @@ class DownloadManager {
 	cancel() {
 		this.status = DownloadStatus.CANCELED;
 		this.queue.kill();
+		for (const abortController of this.activeAbortControllers) {
+			abortController.abort();
+		}
+		this.activeAbortControllers.clear();
 	}
 
 	enqueueItem(item: DownloadItem) {

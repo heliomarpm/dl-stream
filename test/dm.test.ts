@@ -133,6 +133,46 @@ describe("DownloadManager", () => {
 		expect(queuePauseSpy).toHaveBeenCalled();
 	});
 
+	it("should abort in-flight downloads without emitting error or complete when cancel() is called", async () => {
+		let receivedSignal: AbortSignal | undefined;
+		let signalStarted!: () => void;
+		const startedPromise = new Promise<void>((resolve) => {
+			signalStarted = resolve;
+		});
+
+		vi.spyOn(globalThis, "fetch").mockImplementation((_input, init) => {
+			receivedSignal = init?.signal ?? undefined;
+			signalStarted();
+			return new Promise((_resolve, reject) => {
+				receivedSignal?.addEventListener("abort", () => {
+					reject(new DOMException("Aborted", "AbortError"));
+				});
+			});
+		});
+
+		const errorSpy = vi.fn();
+		const completeSpy = vi.fn();
+		dm.onError(errorSpy);
+		dm.onComplete(completeSpy);
+
+		dm.enqueueItem({
+			url: "https://example.com/large-file.bin",
+			directory: "./output_tests/downloads",
+			fileName: "large-file.bin",
+		});
+
+		dm.start();
+		await startedPromise;
+
+		dm.cancel();
+		await new Promise((resolve) => setTimeout(resolve, 10));
+
+		expect(receivedSignal?.aborted).toBe(true);
+		expect(dm.queueStatus()).toBe(DownloadStatus.CANCELED);
+		expect(errorSpy).not.toHaveBeenCalled();
+		expect(completeSpy).not.toHaveBeenCalled();
+	});
+
 	// it('should start, pause and resume the onComplete download successfully', async () => {
 	//     const task: DownloadItem = { url: images[1], directory: './downloads', fileName: 'image-0.jpg' };
 

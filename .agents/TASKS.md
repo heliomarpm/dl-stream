@@ -1,7 +1,7 @@
 # Tarefas do Projeto
 
 > **Meta:** modernização de tooling, empacotamento (`tsdown`) e estabilização de testes/segurança do `@heliomarpm/dl-stream`\
-> **Organização:** Prioridade simples | **Status:** em desenvolvimento | **Progresso:** 6/12 (50%) | **WIP:** 0/2 | **Atualizado em:** 2026-12-19
+> **Organização:** Prioridade simples | **Status:** em desenvolvimento | **Progresso:** 7/12 (58%) | **WIP:** 0/2 | **Atualizado em:** 2026-12-19
 
 ## Em progresso
 
@@ -19,10 +19,7 @@
 
 ### Média Prioridade
 
-- [ ] **T-008 · P2 · Evitar mutação de `this.axiosOptions` em `Controller` e definir cancelamento de streams ativos (`AbortController`) em `DownloadManager.cancel()`**
-  - Origem: discovery | Dep.: T-007
-  - Ref: [Controller.ts](../src/core/Controller.ts#L75), [DownloadManager.ts](../src/core/DownloadManager.ts#L68-L71)
-  - DoD: opções por item são mescladas em objeto local sem mutar a instância; comportamento de `cancel()` sobre streams em andamento definido e coberto por teste.
+(nenhuma)
 
 ### Baixa Prioridade
 
@@ -55,6 +52,10 @@
 
 ## Concluídas recentemente
 
+- [x] **T-008 · P2 · Cancelamento de streams ativos (`AbortController`) em `DownloadManager.cancel()` e não mutação de opções** (2026-12-19)
+  - Origem: discovery | Dep.: T-007
+  - Arquivos: [DownloadManager.ts](../src/core/DownloadManager.ts), [dm.test.ts](../test/dm.test.ts)
+  - Evidência: `npm test` (4/4 suites, 43/43 testes passaram), `npm run typecheck` (exit 0), `npm run build` (exit 0) e `npx biome check` nos 2 arquivos (0 erros). (A remoção de `this.axiosOptions` já havia sido entregue em `T-012`.)
 - [x] **T-002 · P1 · Revisar e remediar vulnerabilidades reportadas pelo `npm audit` (6 moderadas, 1 crítica)** (2026-12-19)
   - Origem: upgrade | Dep.: nenhuma
   - Arquivos: [OPERATIONS.md](./OPERATIONS.md)
