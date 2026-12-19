@@ -1,7 +1,7 @@
 # Tarefas do Projeto
 
 > **Meta:** modernização de tooling, empacotamento (`tsdown`) e estabilização de testes/segurança do `@heliomarpm/dl-stream`\
-> **Organização:** Prioridade simples | **Status:** em desenvolvimento | **Progresso:** 7/12 (58%) | **WIP:** 0/2 | **Atualizado em:** 2026-12-19
+> **Organização:** Prioridade simples | **Status:** em desenvolvimento | **Progresso:** 8/12 (66%) | **WIP:** 0/2 | **Atualizado em:** 2026-12-19
 
 ## Em progresso
 
@@ -23,10 +23,6 @@
 
 ### Baixa Prioridade
 
-- [ ] **T-005 · P3 · Limpar diagnósticos pré-existentes do Biome em `src/`**
-  - Origem: upgrade | Dep.: nenhuma
-  - Ref: [QueueManager.ts](../src/core/QueueManager.ts#L8), [index.ts](../src/core/utils/index.ts#L4)
-  - DoD: `npx biome check src` conclui sem erros.
 - [ ] **T-006 · P3 · Atualizar `typescript` de `^6.0.0` para `^7.x` após suporte oficial do `typedoc`**
   - Origem: upgrade | Dep.: nenhuma
   - Ref: [package.json](../package.json#L62)
@@ -52,6 +48,10 @@
 
 ## Concluídas recentemente
 
+- [x] **T-005 · P3 · Limpar diagnósticos pré-existentes do Biome em `src/`** (2026-12-19)
+  - Origem: upgrade | Dep.: nenhuma
+  - Arquivos: [QueueManager.ts](../src/core/QueueManager.ts)
+  - Evidência: `npx biome check src` (16 arquivos, 0 erros e 0 infos), `npm run typecheck` (exit 0), `npm run build` (exit 0, `QueueManager` mantida fora de `dist/index.d.mts`) e `npm test` (4/4 suites, 43/43 passaram).
 - [x] **T-008 · P2 · Cancelamento de streams ativos (`AbortController`) em `DownloadManager.cancel()` e não mutação de opções** (2026-12-19)
   - Origem: discovery | Dep.: T-007
   - Arquivos: [DownloadManager.ts](../src/core/DownloadManager.ts), [dm.test.ts](../test/dm.test.ts)

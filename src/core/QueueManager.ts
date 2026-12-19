@@ -3,15 +3,18 @@ import { EventEmitter } from "node:events";
 import type DownloadManager from "./DownloadManager";
 import type { DownloadItem, DownloadProgress } from "./interfaces";
 import { DownloadStatus } from "./types";
+import { ConsoleLog } from "./utils";
 import { TaskQueue } from "./utils/TaskQueue";
 
 class QueueManager extends EventEmitter {
 	private queue!: TaskQueue<DownloadManager>;
 	private status: DownloadStatus = DownloadStatus.QUEUED;
+	private consoleLog: ConsoleLog;
 
-	constructor(concurrency = 1) {
+	constructor(concurrency = 1, displayLog = false) {
 		super();
 
+		this.consoleLog = new ConsoleLog(displayLog);
 		this.initializeQueue(concurrency);
 	}
 
@@ -33,25 +36,15 @@ class QueueManager extends EventEmitter {
 	}
 
 	private handleQueueError(error: Error, item: DownloadManager) {
-		this.consoleLog(`Error downloading ${item}:`, true, error.message);
+		this.consoleLog.show(`Error downloading ${item}:`, true, error.message);
 		this.status = DownloadStatus.FAILED;
 		this.emit("error", error, item);
 	}
 
 	private handleQueueDrain() {
-		this.consoleLog(">>> All downloads completed! <<<");
+		this.consoleLog.show(">>> All downloads completed! <<<");
 		this.status = DownloadStatus.COMPLETED;
 		this.emit("complete");
-	}
-
-	private consoleLog(message?: unknown, logError = false, ...optionalParams: unknown[]) {
-		// if (!this._displayLog) return;
-
-		if (logError) {
-			console.error(message, optionalParams);
-		} else {
-			console.log(message, optionalParams);
-		}
 	}
 
 	start() {
@@ -93,6 +86,8 @@ class QueueManager extends EventEmitter {
 		this.on("complete", callback);
 	}
 }
+
+export { QueueManager };
 
 // import { QueueItem } from './interfaces';
 
