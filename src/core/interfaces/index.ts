@@ -1,4 +1,5 @@
-import DownloadItem from "./DownloadItem";
-import DownloadProgress from "./DownloadProgress";
+import type DownloadItem from "./DownloadItem";
+import type DownloadProgress from "./DownloadProgress";
+import type QueueItem from "./QueueItem";
 
-export { DownloadItem, DownloadProgress };
+export type { DownloadItem, DownloadProgress, QueueItem };
