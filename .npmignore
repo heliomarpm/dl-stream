@@ -6,6 +6,8 @@ tests
 coverage
 tsconfig.*
 tsdown.config.ts
+rspress.config.ts
 vitest.config.ts
+doc_build
 logo.png
 CHANGELOG.md

@@ -17,7 +17,7 @@ Biblioteca Node.js em TypeScript para gerenciamento de downloads HTTP em fila co
 | Cliente HTTP (stream) | `fetch` nativo (`node:stream/web` + `pipeline`) | Built-in (Node.js `>=20.0.0`) | [Controller.ts](../src/core/Controller.ts) |
 | Testes | Vitest | `^5.1.2` | [vitest.config.ts](../vitest.config.ts) |
 | Linter / Formatador | Biome | `^2.6.11` | [biome.json](../biome.json) |
-| Documentação | TypeDoc + VitePress | `^0.28.20` / `^1.6.4` | [typedoc.json](../typedoc.json) |
+| Documentação | Rspress + `@rspress/plugin-typedoc` | `^2.2.0` / `^2.2.0` (`typedoc ^0.28.20`) | [rspress.config.ts](../rspress.config.ts) |
 
 ## Comandos
 
@@ -35,7 +35,8 @@ Biblioteca Node.js em TypeScript para gerenciamento de downloads HTTP em fila co
 | Lint | `npm run lint` | [package.json](../package.json) (`scripts.lint`) |
 | Formatar | `npm run format` | [package.json](../package.json) (`scripts.format`) |
 | Gerar docs | `npm run docs` | [package.json](../package.json) (`scripts.docs`) |
-| Dev docs | `npm run docs:dev` (`não verificado`: referencia `npm run predocs`, ausente em `package.json`) | [package.json](../package.json) (`scripts.docs:dev`) |
+| Dev docs | `npm run docs:dev` | [package.json](../package.json) (`scripts.docs:dev`) |
+| Preview docs | `npm run docs:preview` | [package.json](../package.json) (`scripts.docs:preview`) |
 
 ## Topologia de pastas
 
