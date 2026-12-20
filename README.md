@@ -25,7 +25,7 @@
 
 ## 📚 About
 
-`@heliomarpm/dl-stream` is a lightweight Node.js library for queuing concurrent HTTP downloads via streams. It relies exclusively on native Node.js APIs (`fetch`, Web Streams, `node:stream/promises`, `AbortSignal`, and `node:fs`) and an internal `TaskQueue`, shipping **zero runtime dependencies** with dual ESM + CJS builds for Node.js `>=22`.
+`@heliomarpm/dl-stream` is a lightweight Node.js library for queuing concurrent HTTP downloads via streams. It relies exclusively on native Node.js APIs (`fetch`, Web Streams, `node:stream/promises`, `node:crypto`, `AbortSignal`, and `node:fs`) and an internal `TaskQueue`, shipping **zero runtime dependencies** with dual ESM + CJS builds for Node.js `>=22.18.0`.
 
 ## Installation
 
@@ -38,29 +38,45 @@ npm install @heliomarpm/dl-stream
 ```ts
 import DownloadManager from "@heliomarpm/dl-stream";
 
-const downloadManager = new DownloadManager(3); // max 3 concurrent downloads
+const downloadManager = new DownloadManager({
+  concurrency: 3, // max 3 concurrent root entries (files or groups)
+  retry: { maxAttempts: 3, baseDelayMs: 500 },
+  conflictPolicy: "rename",
+});
 
-downloadManager.enqueueItem({
+const fileId = downloadManager.addFile({
   url: "https://example.com/file1.zip",
   directory: "./downloads",
   fileName: "file1.zip",
 });
 
-downloadManager.enqueueItem({
-  url: "https://example.com/file2.zip",
-  directory: "./downloads",
-  options: {
-    timeout: 10000,
-    headers: { Authorization: "Bearer <token>" },
-  },
+const groupId = downloadManager.addGroup({
+  name: "assets",
+  concurrency: 2,
+  directory: "./downloads/assets",
+  files: [
+    {
+      url: "https://example.com/file2.zip",
+      options: {
+        timeout: 10000,
+        headers: { Authorization: "Bearer <token>" },
+      },
+    },
+  ],
 });
+
+downloadManager.addFileToGroup(groupId, { url: "https://example.com/file3.zip" });
 
 downloadManager.onProgress((progress) => {
-  console.log(`${progress.fileName}: ${progress.percentage.toFixed(1)}% (${progress.speed.value} ${progress.speed.unit})`);
+  console.log(`[${progress.fileId}] ${progress.fileName}: ${progress.percentage.toFixed(1)}% (${progress.speed.value} ${progress.speed.unit})`);
 });
 
-downloadManager.onError((error, item) => {
-  console.error(`Failed to download ${item.fileName}:`, error.message);
+downloadManager.onRetry((event) => {
+  console.warn(`Retrying ${event.fileId} (attempt ${event.attempt}/${event.maxAttempts} in ${event.delayMs}ms)`);
+});
+
+downloadManager.onError((event) => {
+  console.error(`Failed to download ${event.fileId}:`, event.error.message);
 });
 
 downloadManager.onComplete(() => {
@@ -68,36 +84,42 @@ downloadManager.onComplete(() => {
 });
 
 downloadManager.start();
+downloadManager.pause(fileId);
+downloadManager.resume(fileId);
 ```
 
 ## API
 
 ### Main functionalities
 
-- Manages download tasks in a concurrent queue backed by the internal `TaskQueue`.
+- Unified 2-level queue (`DownloadManager`) managing standalone files and groups with stable IDs (`crypto.randomUUID()` or caller-provided).
+- Dynamic concurrency control at both root level and per-group via `setConcurrency(n, groupId?)`.
+- Granular lifecycle control (`start`, `pause`, `resume`, `cancel`) globally, per group, or per file, with immediate stream abort via `AbortController`.
+- Automatic retry with exponential backoff (`retry` event), `Content-Disposition` filename resolution/sanitization, and `conflictPolicy` (`overwrite | rename | skip`).
 - Streams HTTP responses directly to disk using native `fetch`, `Readable.fromWeb`, and `node:stream/promises` `pipeline`.
-- Supports `start()` (start or resume), `pause()`, and `cancel()` (clears pending tasks and aborts active downloads via `AbortController`).
-- Emits `progress` (percentage and formatted transfer speed), `error`, and `complete` events.
+- Emits typed events: `progress`, `statusChange`, `retry`, `warning`, `error`, and `complete`.
 
 ### Methods (`DownloadManager`)
 
-- `constructor(concurrency: number = 1, displayLog: boolean = false)`: Initializes a new `DownloadManager` instance with the specified concurrency limit and optional console logging.
-- `start()`: Starts or resumes the download queue.
-- `pause()`: Pauses dispatching new download tasks.
-- `cancel()`: Clears pending tasks and aborts all active downloads.
-- `enqueueItem(item: DownloadItem)`: Adds a download task to the queue.
-- `onProgress(callback: (progress: DownloadProgress) => void)`: Registers a listener for progress updates.
-- `onError(callback: (error: Error, item: DownloadItem) => void)`: Registers a listener for download errors.
-- `onComplete(callback: () => void)`: Registers a listener called when all queued downloads complete.
-- `queueCount()`: Returns the number of pending tasks in the queue.
-- `queueStatus()`: Returns the current `DownloadStatus`.
+- `constructor(options?: DownloadManagerOptions)`: Initializes a unified `DownloadManager`.
+- `addFile(input: DownloadFileInput): string`: Adds a standalone file to the root queue and returns its ID.
+- `addGroup(input?: DownloadGroupInput): string`: Adds a group to the root queue and returns its ID.
+- `addFileToGroup(groupId: string, input: DownloadFileInput): string`: Adds a file to an existing group.
+- `setConcurrency(concurrency: number, groupId?: string): void`: Updates root or group concurrency dynamically.
+- `start(targetId?: string)` / `resume(targetId?: string)`: Starts or resumes globally, for a group, or for a single file.
+- `pause(targetId?: string)`: Pauses globally, a group, or a single file, aborting active streams immediately.
+- `cancel(targetId?: string)`: Cancels globally, a group, or a single file, aborting active streams and clearing pending items.
+- `getStatus(targetId?: string): DownloadStatus`: Returns the status of the root queue, a group, or a file.
+- `getSnapshot(): QueueSnapshot`: Returns an immutable snapshot of the queue state.
+- `onProgress`, `onStatusChange`, `onRetry`, `onWarning`, `onError`, `onComplete`: Event subscription methods.
 
 ### Exports
 
-- Default: `DownloadManager`
+- Default & Named: `DownloadManager`
+- Classes: `DownloadError`, `TaskQueue`
 - Enum: `DownloadStatus`
 - Utilities: `FileHelper`, `SpeedFormatter`, `ConsoleLog`
-- Types: `DownloadItem`, `DownloadProgress`, `DownloadRequestOptions`
+- Types: `ConflictPolicy`, `DownloadErrorCode`, `DownloadFileInput`, `DownloadGroupInput`, `DownloadItem`, `DownloadManagerOptions`, `DownloadProgress`, `DownloadRequestOptions`, `ErrorEvent`, `FileSnapshot`, `GroupSnapshot`, `QueueSnapshot`, `RetryEvent`, `RetryOptions`, `StatusChangeEvent`, `WarningEvent`
 
 ## 📦 Project Scripts
 

@@ -1,3 +1,5 @@
+import { DownloadError } from "../errors";
+
 export type QueueWorker<T> = (item: T) => Promise<void>;
 
 export class TaskQueue<T> {
@@ -5,20 +7,56 @@ export class TaskQueue<T> {
 	private activeCount = 0;
 	private paused = false;
 	private killed = false;
-	private readonly concurrency: number;
+	private concurrency: number;
 	private readonly worker: QueueWorker<T>;
 	private drainCallback?: () => void;
 	private errorCallback?: (error: Error, item: T) => void;
 
 	constructor(worker: QueueWorker<T>, concurrency = 1) {
 		this.worker = worker;
-		this.concurrency = Math.max(1, concurrency);
+		this.concurrency = this.validateConcurrency(concurrency);
+	}
+
+	private validateConcurrency(concurrency: number): number {
+		if (!Number.isInteger(concurrency) || concurrency < 1) {
+			throw new DownloadError("INVALID_CONCURRENCY", `Invalid concurrency: ${concurrency}`);
+		}
+		return concurrency;
 	}
 
 	push(item: T): void {
 		this.killed = false;
 		this.items.push(item);
 		this.process();
+	}
+
+	unshift(item: T): void {
+		this.killed = false;
+		this.items.unshift(item);
+		this.process();
+	}
+
+	removeWhere(predicate: (item: T) => boolean): T[] {
+		const removed: T[] = [];
+		const remaining: T[] = [];
+		for (const item of this.items) {
+			if (predicate(item)) {
+				removed.push(item);
+			} else {
+				remaining.push(item);
+			}
+		}
+		this.items = remaining;
+		return removed;
+	}
+
+	setConcurrency(concurrency: number): void {
+		this.concurrency = this.validateConcurrency(concurrency);
+		this.process();
+	}
+
+	getConcurrency(): number {
+		return this.concurrency;
 	}
 
 	pause(): void {
@@ -74,7 +112,7 @@ export class TaskQueue<T> {
 			this.activeCount--;
 			if (!this.paused && this.items.length > 0) {
 				this.process();
-			} else if (!this.killed && this.activeCount === 0 && this.items.length === 0) {
+			} else if (!this.killed && !this.paused && this.activeCount === 0 && this.items.length === 0) {
 				this.drainCallback?.();
 			}
 		}

@@ -1,7 +1,7 @@
 # Tarefas do Projeto
 
-> **Meta:** modernização de tooling, empacotamento (`tsdown`) e estabilização de testes/segurança do `@heliomarpm/dl-stream`\
-> **Organização:** Prioridade simples | **Status:** em desenvolvimento | **Progresso:** 8/12 (66%) | **WIP:** 0/2 | **Atualizado em:** 2026-12-19
+> **Meta:** implementação das Specs 001 (fila unificada e controle granular), 002 (pausa/retomada persistente) e 003 (HLS/.m3u8) no `@heliomarpm/dl-stream`\
+> **Organização:** Prioridade simples | **Status:** em desenvolvimento | **Progresso:** 22/28 (78%) | **WIP:** 0/2 | **Atualizado em:** 2026-12-19
 
 ## Em progresso
 
@@ -9,7 +9,11 @@
 
 ## Bloqueadas
 
-(nenhuma)
+- [ ] **T-006 · P3 · [BLOQUEADA] Atualizar `typescript` de `^6.0.0` para `^7.x` após suporte oficial do `typedoc`**
+  - Origem: upgrade | Dep.: nenhuma
+  - Ref: [package.json](../package.json#L62)
+  - Bloqueio: `typedoc@^0.28.20` declara peer dependency até `typescript@6.0.x`. Ação: aguardar release oficial do `typedoc` com suporte a TypeScript 7.
+  - DoD: `typedoc` declara peer dependency compatível com `typescript@^7.x`, `npm install` resolve sem `--legacy-peer-deps` e `npm run typecheck` + `npm run build` passam.
 
 ## Backlog
 
@@ -19,26 +23,30 @@
 
 ### Média Prioridade
 
-(nenhuma)
+- [ ] **T-025 · P2 · Implementar `HlsParser` (Master/Media Playlist VOD) e `inspectHls`**
+  - Origem: spec 003 / T-01 | Dep.: T-019
+  - Ref: [003-suporte-hls-m3u8.md](./specs/003-suporte-hls-m3u8.md), [src/hls/](../src/hls/)
+  - DoD: parseia Master/Media Playlists VOD, rejeita live/DRM/inválida com códigos padronizados, ordena variantes por `bandwidth` e resolve `HlsQualitySelector` (`CA-01`, `CA-02`, `CA-03`).
+- [ ] **T-026 · P2 · Implementar `HlsDecryptor` (`aes-128-cbc` + cache de chaves em memória)**
+  - Origem: spec 003 / T-02 | Dep.: T-025
+  - Ref: [003-suporte-hls-m3u8.md](./specs/003-suporte-hls-m3u8.md), [src/hls/](../src/hls/)
+  - DoD: decripta segmentos `AES-128` via `node:crypto` com IV explícito ou sequência big-endian e não persiste chaves no `StateStore` (`CA-06`).
+- [ ] **T-027 · P2 · Implementar `FfmpegRemuxer` (`spawn` sem shell, `-c copy`, detecção de binário)**
+  - Origem: spec 003 / T-03 | Dep.: T-025
+  - Ref: [003-suporte-hls-m3u8.md](./specs/003-suporte-hls-m3u8.md), [src/hls/](../src/hls/)
+  - DoD: executa `ffmpeg` via `spawn(..., { shell: false })` com `-c copy`, detecta ausência do binário e trata `FFMPEG_NOT_FOUND` / `FFMPEG_REMUX_FAILED` (`CA-07`, `CA-08`).
+- [ ] **T-028 · P2 · Implementar `HlsController` com fila de segmentos retomável, concatenação e limpeza de temp**
+  - Origem: spec 003 / T-04 | Dep.: T-024, T-026, T-027
+  - Ref: [003-suporte-hls-m3u8.md](./specs/003-suporte-hls-m3u8.md), [src/hls/](../src/hls/)
+  - DoD: baixa segmentos com `segmentConcurrency`, retoma pulando segmentos já concluídos em `metadata.hls`, concatena muxed ou aplica `demuxedWithoutFfmpeg` e remove pasta temporária ao concluir (`CA-04`, `CA-05`, `CA-07`, `CA-08`).
+- [ ] **T-029 · P2 · Integrar detecção HLS em `DownloadManager`/`Controller`, exportar em `src/index.ts` e cobrir `CA-01`..`CA-08`**
+  - Origem: spec 003 / T-05 | Dep.: T-028
+  - Ref: [003-suporte-hls-m3u8.md](./specs/003-suporte-hls-m3u8.md), [index.ts](../src/index.ts)
+  - DoD: detecção por `.m3u8`/`Content-Type` integrada, `inspectHls` e tipos exportados em `src/index.ts`, testes cobrindo `CA-01`..`CA-08`, `typecheck`, `build` e `biome check` verdes.
 
 ### Baixa Prioridade
 
-- [ ] **T-006 · P3 · Atualizar `typescript` de `^6.0.0` para `^7.x` após suporte oficial do `typedoc`**
-  - Origem: upgrade | Dep.: nenhuma
-  - Ref: [package.json](../package.json#L62)
-  - DoD: `typedoc` declara peer dependency compatível com `typescript@^7.x`, `npm install` resolve sem `--legacy-peer-deps` e `npm run typecheck` + `npm run build` passam.
-- [ ] **T-009 · P3 · Sincronizar `README.md` com a API e scripts reais e corrigir `docs:dev` (`predocs` ausente)**
-  - Origem: discovery | Dep.: nenhuma
-  - Ref: [README.md](../README.md), [package.json](../package.json#L48)
-  - DoD: removidas divergências (`resume()`, `Helpers`, "Zero runtime dependencies", scripts `commit`/`release:test`) e `npm run docs:dev` corrigido ou documentado.
-- [ ] **T-010 · P3 · Definir destino de `QueueManager.ts` e `QueueItem.ts` (finalizar/exportar ou remover)**
-  - Origem: discovery | Dep.: nenhuma
-  - Ref: [QueueManager.ts](../src/core/QueueManager.ts), [QueueItem.ts](../src/core/interfaces/QueueItem.ts)
-  - DoD: decisão aplicada no código (finalizado e exportado com testes sem erros do Biome, ou removido sem quebrar build/testes).
-- [ ] **T-011 · P3 · Atualizar GitHub Actions antigas em `codeql.yml` e `dependency-review.yml`**
-  - Origem: discovery | Dep.: nenhuma
-  - Ref: [codeql.yml](../.github/workflows/codeql.yml), [dependency-review.yml](../.github/workflows/dependency-review.yml)
-  - DoD: `actions/checkout`, `github/codeql-action/*` e `actions/dependency-review-action` atualizadas para versões suportadas.
+(nenhuma)
 
 ## Rascunhos
 
@@ -48,6 +56,65 @@
 
 ## Concluídas recentemente
 
+- [x] **T-024 · P2 · Exportar `StateStore`/`JsonFileStore` em `src/index.ts` e cobrir `CA-01`..`CA-09` da Spec 002 com testes** (2026-12-19)
+  - Origem: spec 002 / T-05 | Dep.: T-023
+  - Arquivos: [src/index.ts](../src/index.ts), [test/persistence.test.ts](../test/persistence.test.ts)
+  - Evidência: `npm run typecheck` (exit 0), `npm run build` (exit 0), `npm test` (5/5 suites, 55/55 testes passaram) e `npx biome check --write src test/persistence.test.ts` (exit 0, 0 erros).
+- [x] **T-023 · P2 · Integrar `persistence`, debounce, `flush`, `restore()`, `close()` e limpeza de `.part` em `DownloadManager`** (2026-12-19)
+  - Origem: spec 002 / T-04 | Dep.: T-020, T-021, T-022
+  - Arquivos: [DownloadManager.ts](../src/core/DownloadManager.ts), [DownloadItem.ts](../src/core/interfaces/DownloadItem.ts)
+  - Evidência: `CA-03`, `CA-06` e `CA-07` verdes em `test/persistence.test.ts`.
+- [x] **T-022 · P2 · Atualizar `Controller` para `.part`, `Range`/`If-Range`, validação `206`/`ETag` e `onResumeUnsupported`** (2026-12-19)
+  - Origem: spec 002 / T-03 | Dep.: T-019
+  - Arquivos: [Controller.ts](../src/core/Controller.ts)
+  - Evidência: `CA-02`, `CA-04` e `CA-05` verdes em `test/persistence.test.ts`.
+- [x] **T-021 · P2 · Implementar sanitização de headers sensíveis na serialização de estado** (2026-12-19)
+  - Origem: spec 002 / T-02 | Dep.: T-020
+  - Arquivos: [StateStore.ts](../src/core/persistence/StateStore.ts)
+  - Evidência: `CA-09` verde em `test/persistence.test.ts`.
+- [x] **T-020 · P2 · Criar `StateStore` e `JsonFileStore` com serialização e escrita atômica** (2026-12-19)
+  - Origem: spec 002 / T-01 | Dep.: T-019
+  - Arquivos: [StateStore.ts](../src/core/persistence/StateStore.ts), [JsonFileStore.ts](../src/core/persistence/JsonFileStore.ts), [persistence/index.ts](../src/core/persistence/index.ts), [DownloadError.ts](../src/core/errors/DownloadError.ts)
+  - Evidência: `CA-01` e `CA-08` verdes em `test/persistence.test.ts`.
+
+- [x] **T-030 · P2 · Adicionar `summary` (`QueueSummary`) em `QueueSnapshot`** (2026-12-19)
+  - Origem: manual | Dep.: nenhuma
+  - Arquivos: [DownloadItem.ts](../src/core/interfaces/DownloadItem.ts), [interfaces/index.ts](../src/core/interfaces/index.ts), [DownloadManager.ts](../src/core/DownloadManager.ts), [test/dm.test.ts](../test/dm.test.ts), [001-fila-grupos-controle-granular.md](./specs/001-fila-grupos-controle-granular.md)
+  - Evidência: `npm run typecheck` (exit 0), `npm run build` (exit 0), `npm test` (4/4 suites, 46/46 testes passaram) e `npx biome check src test` (exit 0, 0 erros).
+
+- [x] **T-019 · P1 · Remover `QueueManager` legado, atualizar `src/index.ts`, testes unitários e `README.md`** (2026-12-19)
+  - Origem: spec 001 / T-06 | Dep.: T-018
+  - Arquivos: [src/index.ts](../src/index.ts), [src/core/index.ts](../src/core/index.ts), [README.md](../README.md), [test/dm.test.ts](../test/dm.test.ts), [test/controller.test.ts](../test/controller.test.ts), [test/queue.test.ts](../test/queue.test.ts), [test/utils.test.ts](../test/utils.test.ts), [test/example.ts](../test/example.ts)
+  - Evidência: `QueueManager.ts`, `QueueItem.ts` e `queue-manager.test.ts` removidos; `npm run typecheck` (exit 0), `npm run build` (exit 0), `npm test` (4/4 suites, 44/44 testes passaram), `npx biome check src test` (exit 0, 0 erros).
+- [x] **T-018 · P1 · Refatorar `DownloadManager` para fachada unificada de 2 níveis com controle granular** (2026-12-19)
+  - Origem: spec 001 / T-05 | Dep.: T-015, T-017
+  - Arquivos: [DownloadManager.ts](../src/core/DownloadManager.ts), [test/dm.test.ts](../test/dm.test.ts)
+  - Evidência: `CA-01`..`CA-07` e `CA-11` verdes (7/7 em `test/dm.test.ts`).
+- [x] **T-017 · P1 · Implementar `DownloadError`, contratos unificados e retry exponencial em `Controller`** (2026-12-19)
+  - Origem: spec 001 / T-04 | Dep.: T-016
+  - Arquivos: [DownloadError.ts](../src/core/errors/DownloadError.ts), [DownloadItem.ts](../src/core/interfaces/DownloadItem.ts), [DownloadProgress.ts](../src/core/interfaces/DownloadProgress.ts), [DownloadStatus.ts](../src/core/types/DownloadStatus.ts), [Controller.ts](../src/core/Controller.ts), [test/controller.test.ts](../test/controller.test.ts)
+  - Evidência: `CA-08`..`CA-10` verdes (8/8 em `test/controller.test.ts`).
+- [x] **T-016 · P1 · Atualizar `FileHelper` com parser/sanitizador de `Content-Disposition` e `conflictPolicy`** (2026-12-19)
+  - Origem: spec 001 / T-03 | Dep.: nenhuma
+  - Arquivos: [FileHelper.ts](../src/core/utils/FileHelper.ts), [test/utils.test.ts](../test/utils.test.ts)
+  - Evidência: `CA-09` e `CA-10` verdes (22/22 em `test/utils.test.ts`).
+- [x] **T-015 · P1 · Estender `TaskQueue` com `unshift`, `removeWhere` e `setConcurrency` dinâmico** (2026-12-19)
+  - Origem: spec 001 / T-02 | Dep.: nenhuma
+  - Arquivos: [TaskQueue.ts](../src/core/utils/TaskQueue.ts), [test/queue.test.ts](../test/queue.test.ts)
+  - Evidência: `CA-03`..`CA-06` verdes (7/7 em `test/queue.test.ts`).
+- [x] **T-014 · P1 · Atualizar `engines.node` para `>=22.18.0` em `package.json`** (2026-12-19)
+  - Origem: spec 001 / T-01 | Dep.: nenhuma
+  - Arquivos: [package.json](../package.json)
+  - Evidência: `CA-11` verde em `test/dm.test.ts` (zero dependências de runtime).
+
+- [x] **T-010 · P3 · Finalizar `QueueManager`, exportar na API pública e cobrir com testes unitários** (2026-12-19)
+  - Origem: discovery | Dep.: nenhuma
+  - Arquivos: [QueueManager.ts](../src/core/QueueManager.ts), [core/index.ts](../src/core/index.ts), [src/index.ts](../src/index.ts), [queue-manager.test.ts](../test/queue-manager.test.ts), [README.md](../README.md), [AGENTS.md](./AGENTS.md)
+  - Evidência: `npm test` (5/5 suites, 48/48 passaram), `npm run typecheck` (exit 0), `npm run build` (exit 0), `npx biome check src test/queue-manager.test.ts` (0 erros), `npm run docs` (exit 0; `QueueManager.html` gerado) e smoke tests ESM/CJS verdes.
+- [x] **T-009 · P3 · Sincronizar `README.md` com a API e scripts reais e corrigir `docs:dev` (`predocs` ausente)** (2026-12-19)
+  - Origem: discovery | Dep.: nenhuma
+  - Arquivos: [README.md](../README.md), [package.json](../package.json)
+  - Evidência: `README.md` sincronizado com API atual (`fetch` nativo, `TaskQueue`, `DownloadRequestOptions`, `cancel()` com `AbortController`, zero deps de runtime, scripts reais e `ci-quality.yml`); `docs:dev` migrado para Rspress; `npm run docs` verde.
 - [x] **T-005 · P3 · Limpar diagnósticos pré-existentes do Biome em `src/`** (2026-12-19)
   - Origem: upgrade | Dep.: nenhuma
   - Arquivos: [QueueManager.ts](../src/core/QueueManager.ts)
@@ -83,5 +150,7 @@
 
 ## Canceladas
 
+- [ ] **T-011 · P3 · [CANCELADA] Atualizar GitHub Actions antigas em `codeql.yml` e `dependency-review.yml`**
+  - Justificativa: cancelada a pedido do usuário.
 - [ ] **T-003 · P2 · [CANCELADA] Corrigir tipagem `TS2345` do header `content-length` com `axios@1.22` em `Controller.ts`**
   - Justificativa: substituída por `T-012` — `axios` foi removido e substituído por `fetch` nativo (`response.headers.get("content-length")`).

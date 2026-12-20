@@ -1,8 +1,9 @@
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Controller } from "../src/core/Controller";
-import type { DownloadItem, DownloadProgress } from "../src/core/interfaces";
+import { DownloadError } from "../src/core/errors";
+import type { DownloadFileInput, DownloadProgress, RetryEvent, WarningEvent } from "../src/core/interfaces";
 
 const TEST_DIR = "./output_tests/controller";
 
@@ -21,18 +22,24 @@ describe("Controller", () => {
 	});
 
 	describe("downloadFile", () => {
-		it("should throw FILE_NOT_FOUND when item has no fileName and URL has no file name", async () => {
-			const item: DownloadItem = {
+		it("should throw FILE_NOT_FOUND when item has no fileName, Content-Disposition, or URL file name", async () => {
+			vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("data", { status: 200 }));
+
+			const item: DownloadFileInput = {
 				url: "https://example.com/",
 			};
 
-			await expect(controller.downloadFile(item)).rejects.toThrow("FILE_NOT_FOUND");
+			await expect(controller.downloadFile(item)).rejects.toMatchObject({
+				name: "DownloadError",
+				code: "FILE_NOT_FOUND",
+			});
 		});
 
-		it("should throw an error when fetch rejects", async () => {
-			const item: DownloadItem = {
+		it("should throw an error when fetch rejects after retries", async () => {
+			const item: DownloadFileInput = {
 				url: "https://example.com/file.txt",
 				directory: TEST_DIR,
+				retry: { maxAttempts: 1, baseDelayMs: 1 },
 			};
 
 			vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("Download Error"));
@@ -40,18 +47,103 @@ describe("Controller", () => {
 			await expect(controller.downloadFile(item)).rejects.toThrow("Download Error");
 		});
 
-		it("should throw on non-OK HTTP response without creating output file", async () => {
-			const item: DownloadItem = {
+		it("should not retry non-retryable HTTP 404 responses and avoid creating output file", async () => {
+			const item: DownloadFileInput = {
 				url: "https://example.com/missing.txt",
 				directory: TEST_DIR,
 				fileName: "missing.txt",
 				options: { timeout: 10000 },
+				retry: { maxAttempts: 3, baseDelayMs: 5 },
 			};
 
-			vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 404, statusText: "Not Found" }));
+			const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 404, statusText: "Not Found" }));
 
-			await expect(controller.downloadFile(item)).rejects.toThrow("HTTP_404: Not Found");
+			await expect(controller.downloadFile(item)).rejects.toMatchObject({
+				code: "HTTP_404",
+				statusCode: 404,
+			});
+			expect(fetchSpy).toHaveBeenCalledOnce();
 			expect(existsSync(`${TEST_DIR}/missing.txt`)).toBe(false);
+		});
+
+		it("should retry HTTP 503 with exponential backoff and emit retry events (CA-08)", async () => {
+			const fetchSpy = vi
+				.spyOn(globalThis, "fetch")
+				.mockResolvedValueOnce(new Response(null, { status: 503, statusText: "Service Unavailable" }))
+				.mockResolvedValueOnce(new Response(null, { status: 503, statusText: "Service Unavailable" }))
+				.mockResolvedValueOnce(new Response("ok", { status: 200, headers: { "content-length": "2" } }));
+
+			const retries: RetryEvent[] = [];
+			controller.onRetry((event) => retries.push(event));
+
+			const result = await controller.downloadFile({
+				id: "f-retry",
+				url: "https://example.com/retry.txt",
+				directory: TEST_DIR,
+				fileName: "retry.txt",
+				retry: { maxAttempts: 3, baseDelayMs: 10, maxDelayMs: 50 },
+			});
+
+			expect(fetchSpy).toHaveBeenCalledTimes(3);
+			expect(retries).toHaveLength(2);
+			expect(retries[0]?.attempt).toBe(1);
+			expect(retries[0]?.delayMs).toBe(10);
+			expect(retries[1]?.attempt).toBe(2);
+			expect(retries[1]?.delayMs).toBe(20);
+			expect(result.downloadedBytes).toBe(2);
+			expect(readFileSync(`${TEST_DIR}/retry.txt`, "utf8")).toBe("ok");
+		});
+
+		it("should extract and sanitize filename from Content-Disposition header (CA-09)", async () => {
+			vi.spyOn(globalThis, "fetch").mockResolvedValue(
+				new Response("pdf-bytes", {
+					status: 200,
+					headers: {
+						"content-disposition": 'attachment; filename="../relatorio.pdf"',
+					},
+				})
+			);
+
+			const result = await controller.downloadFile({
+				url: "https://example.com/download",
+				directory: TEST_DIR,
+			});
+
+			expect(result.fileName).toBe("relatorio.pdf");
+			expect(existsSync(`${TEST_DIR}/relatorio.pdf`)).toBe(true);
+			expect(readFileSync(`${TEST_DIR}/relatorio.pdf`, "utf8")).toBe("pdf-bytes");
+		});
+
+		it("should apply rename and skip conflict policies (CA-10)", async () => {
+			mkdirSync(TEST_DIR, { recursive: true });
+			writeFileSync(`${TEST_DIR}/foto.jpg`, "original");
+
+			vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("updated", { status: 200 }));
+
+			const warnings: WarningEvent[] = [];
+			controller.onWarning((event) => warnings.push(event));
+
+			const renamed = await controller.downloadFile({
+				url: "https://example.com/foto.jpg",
+				directory: TEST_DIR,
+				fileName: "foto.jpg",
+				conflictPolicy: "rename",
+			});
+			expect(renamed.fileName).toBe("foto (1).jpg");
+			expect(readFileSync(`${TEST_DIR}/foto.jpg`, "utf8")).toBe("original");
+			expect(readFileSync(`${TEST_DIR}/foto (1).jpg`, "utf8")).toBe("updated");
+
+			const skipped = await controller.downloadFile({
+				id: "f-skip",
+				url: "https://example.com/foto.jpg",
+				directory: TEST_DIR,
+				fileName: "foto.jpg",
+				conflictPolicy: "skip",
+			});
+			expect(skipped.skipped).toBe(true);
+			expect(readFileSync(`${TEST_DIR}/foto.jpg`, "utf8")).toBe("original");
+			expect(warnings).toHaveLength(1);
+			expect(warnings[0]?.code).toBe("FILE_SKIPPED");
 		});
 
 		it("should stream response to disk and emit valid progress updates", async () => {
@@ -76,7 +168,9 @@ describe("Controller", () => {
 				progressEvents.push({ ...progress, speed: { ...progress.speed } });
 			});
 
-			const item: DownloadItem = {
+			const item: DownloadFileInput = {
+				id: "f1",
+				groupId: "g1",
 				url: "https://example.com/sample.txt",
 				directory: TEST_DIR,
 				fileName: "sample.txt",
@@ -92,8 +186,22 @@ describe("Controller", () => {
 			for (const event of progressEvents) {
 				expect(Number.isFinite(event.speed.value)).toBe(true);
 				expect(Number.isFinite(event.percentage)).toBe(true);
+				expect(event.fileId).toBe("f1");
+				expect(event.groupId).toBe("g1");
 			}
 			expect(progressEvents.at(-1)?.percentage).toBe(100);
+		});
+
+		it("should throw DownloadError EMPTY_RESPONSE_BODY when response body is null", async () => {
+			vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 200 }));
+
+			await expect(
+				controller.downloadFile({
+					url: "https://example.com/empty.txt",
+					directory: TEST_DIR,
+					fileName: "empty.txt",
+				})
+			).rejects.toBeInstanceOf(DownloadError);
 		});
 	});
 });
