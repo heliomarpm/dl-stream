@@ -1,13 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
-import { promises as fsPromises } from "node:fs";
 
-import { HlsController, type HlsOptions, type HlsPersistedMetadata, isHlsUrl } from "../hls";
-import { Controller } from "./Controller";
 import { computeAggregateProgress, computeQueueSummary, isTerminalStatus, resolveAggregateStatus, validateConcurrency } from "./DownloadMetrics";
+import type { ActiveAbort, InternalFileEntry, InternalGroupEntry, RootTask } from "./DownloadTypes";
 import { DownloadError } from "./errors";
+import { FileExecutor } from "./FileExecutor";
 import type {
-	ChecksumOptions,
 	DownloadFileInput,
 	DownloadGroupInput,
 	DownloadManagerOptions,
@@ -19,52 +17,12 @@ import type {
 	StatusChangeEvent,
 	WarningEvent,
 } from "./interfaces";
+import { LifecycleCoordinator } from "./LifecycleCoordinator";
 import { type PersistedQueueState, type PersistenceOptions, type RestoreResult, sanitizePersistedOptions } from "./persistence";
 import { PersistenceCoordinator } from "./persistence/PersistenceCoordinator";
 import { type ConflictPolicy, DownloadStatus } from "./types";
 import { ConsoleLog, TokenBucket } from "./utils";
 import { TaskQueue } from "./utils/TaskQueue";
-
-type RootTask = { kind: "file"; id: string } | { kind: "group"; id: string };
-
-interface InternalFileEntry {
-	id: string;
-	groupId?: string;
-	url: string;
-	directory: string;
-	fileName?: string;
-	partPath?: string;
-	options?: DownloadFileInput["options"];
-	conflictPolicy: ConflictPolicy;
-	retry?: RetryOptions;
-	hls?: HlsOptions;
-	checksum?: ChecksumOptions;
-	maxBytesPerSecond?: number;
-	status: DownloadStatus;
-	downloadedBytes: number;
-	totalBytes: number;
-	etag?: string;
-	lastModified?: string;
-	metadata?: Record<string, unknown>;
-}
-
-interface InternalGroupEntry {
-	id: string;
-	name?: string;
-	concurrency: number;
-	directory?: string;
-	status: DownloadStatus;
-	fileIds: string[];
-	queue: TaskQueue<string>;
-	paused: boolean;
-	active: boolean;
-	activeResolve?: () => void;
-}
-
-interface ActiveAbort {
-	controller: AbortController;
-	reason?: "paused" | "canceled";
-}
 
 class DownloadManager {
 	private events: EventEmitter;
@@ -72,6 +30,8 @@ class DownloadManager {
 	private files = new Map<string, InternalFileEntry>();
 	private groups = new Map<string, InternalGroupEntry>();
 	private activeAborts = new Map<string, ActiveAbort>();
+	private queuedRootKeys = new Set<string>();
+	private queuedGroupFileIds = new Set<string>();
 	private status: DownloadStatus = DownloadStatus.QUEUED;
 	private rootPaused = true;
 	private rootCanceled = false;
@@ -79,6 +39,8 @@ class DownloadManager {
 	private readonly defaultConflictPolicy: ConflictPolicy;
 	private readonly persistence?: PersistenceOptions;
 	private readonly persistenceCoordinator: PersistenceCoordinator;
+	private readonly fileExecutor: FileExecutor;
+	private readonly lifecycle: LifecycleCoordinator;
 	private readonly rootThrottleBucket?: TokenBucket;
 	private readonly displayLog: boolean;
 	private readonly consoleLog: ConsoleLog;
@@ -94,6 +56,7 @@ class DownloadManager {
 		}
 		this.consoleLog = new ConsoleLog(this.displayLog);
 		this.events = new EventEmitter();
+
 		this.persistenceCoordinator = new PersistenceCoordinator({
 			persistence: this.persistence,
 			buildState: () => this.buildPersistedState(),
@@ -102,7 +65,64 @@ class DownloadManager {
 			},
 		});
 
+		this.fileExecutor = new FileExecutor({
+			files: this.files,
+			groups: this.groups,
+			activeAborts: this.activeAborts,
+			displayLog: this.displayLog,
+			consoleLog: this.consoleLog,
+			rootThrottleBucket: this.rootThrottleBucket,
+			onResumeUnsupported: this.persistence?.onResumeUnsupported,
+			setFileStatus: (file, nextStatus) => this.setFileStatus(file, nextStatus),
+			schedulePersist: () => this.persistenceCoordinator.schedulePersist(),
+			persistImmediately: () => this.persistenceCoordinator.persistImmediately(),
+			emitProgress: (progress) => {
+				this.events.emit("progress", progress);
+			},
+			emitRetry: (event) => {
+				this.events.emit("retry", event);
+			},
+			emitWarning: (event) => {
+				this.events.emit("warning", event);
+			},
+			emitError: (event) => this.emitError(event),
+			checkGroupCompletion: (group) => this.checkGroupCompletion(group),
+			checkGlobalCompletion: () => this.checkGlobalCompletion(),
+		});
+
+		this.lifecycle = new LifecycleCoordinator({
+			files: this.files,
+			groups: this.groups,
+			activeAborts: this.activeAborts,
+			rootQueue: undefined as unknown as TaskQueue<RootTask>,
+			queuedRootKeys: this.queuedRootKeys,
+			queuedGroupFileIds: this.queuedGroupFileIds,
+			getRootStatus: () => this.status,
+			getRootPaused: () => this.rootPaused,
+			setRootPaused: (paused) => {
+				this.rootPaused = paused;
+			},
+			setRootCanceled: (canceled) => {
+				this.rootCanceled = canceled;
+			},
+			setRootStatus: (nextStatus) => this.setRootStatus(nextStatus),
+			setGroupStatus: (group, nextStatus) => this.setGroupStatus(group, nextStatus),
+			setFileStatus: (file, nextStatus) => this.setFileStatus(file, nextStatus),
+			resetRootIfTerminal: () => this.resetRootIfTerminal(),
+			isRootTaskQueued: (kind, id) => this.isRootTaskQueued(kind, id),
+			pushRootTask: (task, front) => this.pushRootTask(task, front),
+			removeRootTask: (kind, id) => this.removeRootTask(kind, id),
+			pushGroupFile: (group, fileId, front) => this.pushGroupFile(group, fileId, front),
+			removeGroupFile: (group, fileId) => this.removeGroupFile(group, fileId),
+			checkGroupCompletion: (group) => this.checkGroupCompletion(group),
+			checkGlobalCompletion: () => this.checkGlobalCompletion(),
+			removePartFileSafely: (partPath) => this.fileExecutor.removePartFileSafely(partPath),
+			removeHlsTempDirSafely: (metadata) => this.fileExecutor.removeHlsTempDirSafely(metadata),
+			persistImmediately: () => this.persistenceCoordinator.persistImmediately(),
+		});
+
 		this.rootQueue = new TaskQueue<RootTask>(this.handleRootTask.bind(this), concurrency);
+		(this.lifecycle as unknown as { ctx: { rootQueue: TaskQueue<RootTask> } }).ctx.rootQueue = this.rootQueue;
 		this.rootQueue.pause();
 		this.rootQueue.drain(this.handleRootDrain.bind(this));
 		this.rootQueue.error(this.handleRootQueueError.bind(this));
@@ -140,43 +160,6 @@ class DownloadManager {
 		};
 	}
 
-	private schedulePersist(): void {
-		this.persistenceCoordinator.schedulePersist();
-	}
-
-	private persistImmediately(): void {
-		this.persistenceCoordinator.persistImmediately();
-	}
-
-	private async removeHlsTempDirSafely(metadata?: Record<string, unknown>): Promise<void> {
-		const hlsMeta = metadata?.hls as Partial<HlsPersistedMetadata> | undefined;
-		if (!hlsMeta?.tempDir) {
-			return;
-		}
-		try {
-			await fsPromises.rm(hlsMeta.tempDir, { recursive: true, force: true });
-		} catch {
-			// Best-effort cleanup
-		}
-	}
-
-	private async removePartFileSafely(partPath?: string): Promise<void> {
-		if (!partPath) {
-			return;
-		}
-		try {
-			await fsPromises.unlink(partPath);
-		} catch (error: unknown) {
-			const code = error && typeof error === "object" && "code" in error ? (error as NodeJS.ErrnoException).code : undefined;
-			if (code !== "ENOENT") {
-				this.events.emit("warning", {
-					code: "PART_CLEANUP_FAILED",
-					message: `Failed to remove partial file ${partPath}: ${error instanceof Error ? error.message : String(error)}`,
-				});
-			}
-		}
-	}
-
 	private setRootStatus(nextStatus: DownloadStatus): void {
 		if (this.status === nextStatus) {
 			return;
@@ -184,7 +167,7 @@ class DownloadManager {
 		const previousStatus = this.status;
 		this.status = nextStatus;
 		this.emitStatusChange({ scope: "root", status: nextStatus, previousStatus });
-		this.persistImmediately();
+		this.persistenceCoordinator.persistImmediately();
 	}
 
 	private setGroupStatus(group: InternalGroupEntry, nextStatus: DownloadStatus): void {
@@ -194,7 +177,7 @@ class DownloadManager {
 		const previousStatus = group.status;
 		group.status = nextStatus;
 		this.emitStatusChange({ scope: "group", groupId: group.id, status: nextStatus, previousStatus });
-		this.persistImmediately();
+		this.persistenceCoordinator.persistImmediately();
 	}
 
 	private setFileStatus(file: InternalFileEntry, nextStatus: DownloadStatus): void {
@@ -204,7 +187,7 @@ class DownloadManager {
 		const previousStatus = file.status;
 		file.status = nextStatus;
 		this.emitStatusChange({ scope: "file", fileId: file.id, groupId: file.groupId, status: nextStatus, previousStatus });
-		this.persistImmediately();
+		this.persistenceCoordinator.persistImmediately();
 	}
 
 	private emitStatusChange(event: StatusChangeEvent): void {
@@ -248,14 +231,32 @@ class DownloadManager {
 		return entry;
 	}
 
-	private isRootTaskQueued(kind: RootTask["kind"], id: string): boolean {
-		// TaskQueue exposes removeWhere; avoid peeking internals by tracking via check
-		// We remove & re-insert only when needed, or keep a lightweight check via Set.
-		return this.queuedRootKeys.has(`${kind}:${id}`);
+	private createGroupEntry(id: string, name: string | undefined, concurrency: number, directory: string | undefined, status: DownloadStatus): InternalGroupEntry {
+		const group: InternalGroupEntry = {
+			id,
+			name,
+			concurrency,
+			directory,
+			status,
+			fileIds: [],
+			queue: undefined as unknown as TaskQueue<string>,
+			paused: status === DownloadStatus.PAUSED,
+			active: false,
+		};
+		group.queue = new TaskQueue<string>(async (fileId: string) => {
+			this.queuedGroupFileIds.delete(fileId);
+			await this.fileExecutor.executeFile(fileId);
+		}, concurrency);
+		group.queue.pause();
+		group.queue.drain(() => {
+			this.checkGroupCompletion(group);
+		});
+		return group;
 	}
 
-	private queuedRootKeys = new Set<string>();
-	private queuedGroupFileIds = new Set<string>();
+	private isRootTaskQueued(kind: RootTask["kind"], id: string): boolean {
+		return this.queuedRootKeys.has(`${kind}:${id}`);
+	}
 
 	private pushRootTask(task: RootTask, front = false): void {
 		const key = `${task.kind}:${task.id}`;
@@ -298,7 +299,7 @@ class DownloadManager {
 	private async handleRootTask(task: RootTask): Promise<void> {
 		this.queuedRootKeys.delete(`${task.kind}:${task.id}`);
 		if (task.kind === "file") {
-			await this.executeFile(task.id);
+			await this.fileExecutor.executeFile(task.id);
 		} else {
 			await this.executeGroup(task.id);
 		}
@@ -314,9 +315,7 @@ class DownloadManager {
 		this.setGroupStatus(group, DownloadStatus.DOWNLOADING);
 
 		const groupFiles = group.fileIds.map((id) => this.files.get(id)).filter((f): f is InternalFileEntry => Boolean(f));
-		const hasPendingOrActive = groupFiles.some((f) => f.status === DownloadStatus.QUEUED || f.status === DownloadStatus.DOWNLOADING);
-
-		if (!hasPendingOrActive) {
+		if (!groupFiles.some((f) => f.status === DownloadStatus.QUEUED || f.status === DownloadStatus.DOWNLOADING)) {
 			group.active = false;
 			this.finalizeGroupStatus(group);
 			return;
@@ -331,163 +330,6 @@ class DownloadManager {
 			group.queue.resume();
 			this.checkGroupCompletion(group);
 		});
-	}
-
-	private async executeFile(fileId: string): Promise<void> {
-		const file = this.files.get(fileId);
-		if (!file || file.status !== DownloadStatus.QUEUED) {
-			return;
-		}
-
-		this.setFileStatus(file, DownloadStatus.DOWNLOADING);
-
-		const abortController = new AbortController();
-		const abortRecord: ActiveAbort = { controller: abortController };
-		this.activeAborts.set(fileId, abortRecord);
-
-		const userSignal = file.options?.signal;
-		const signal = userSignal ? AbortSignal.any([userSignal, abortController.signal]) : abortController.signal;
-
-		try {
-			const shouldUseHls = Boolean(file.hls) || isHlsUrl(file.url);
-			let result: {
-				fileName: string;
-				fullPath: string;
-				downloadedBytes: number;
-				totalBytes: number;
-				etag?: string;
-				lastModified?: string;
-			};
-
-			const runHls = async (prefetchedPlaylist?: { content: string; finalUrl: string }) => {
-				const hlsController = new HlsController();
-				hlsController.onProgress((progress: DownloadProgress) => {
-					file.fileName = progress.fileName;
-					file.downloadedBytes = progress.downloadedBytes;
-					file.totalBytes = progress.totalBytes;
-					this.schedulePersist();
-					this.events.emit("progress", { ...progress, fileId: file.id, groupId: file.groupId });
-				});
-				hlsController.onRetry((event: RetryEvent) => {
-					this.events.emit("retry", { ...event, fileId: file.id, groupId: file.groupId });
-				});
-				hlsController.onWarning((event: WarningEvent) => {
-					this.events.emit("warning", { ...event, fileId: file.id, groupId: file.groupId });
-				});
-				hlsController.onHlsMetadata((hlsMeta: HlsPersistedMetadata) => {
-					file.metadata = { ...file.metadata, hls: hlsMeta };
-					this.persistImmediately();
-				});
-
-				return hlsController.downloadHls({
-					id: file.id,
-					groupId: file.groupId,
-					url: file.url,
-					directory: file.directory,
-					fileName: file.fileName,
-					options: { ...file.options, signal },
-					conflictPolicy: file.conflictPolicy,
-					retry: file.retry,
-					hls: file.hls,
-					checksum: file.checksum,
-					persistedHls: file.metadata?.hls as HlsPersistedMetadata | undefined,
-					prefetchedPlaylist,
-				});
-			};
-
-			if (shouldUseHls) {
-				result = await runHls();
-			} else {
-				const controller = new Controller(this.displayLog);
-				controller.onProgress((progress: DownloadProgress) => {
-					file.fileName = progress.fileName;
-					file.downloadedBytes = progress.downloadedBytes;
-					file.totalBytes = progress.totalBytes;
-					this.schedulePersist();
-					this.events.emit("progress", { ...progress, fileId: file.id, groupId: file.groupId });
-				});
-				controller.onMetadata((meta) => {
-					file.fileName = meta.fileName;
-					file.partPath = meta.partPath;
-					file.totalBytes = meta.totalBytes;
-					file.etag = meta.etag;
-					file.lastModified = meta.lastModified;
-					this.persistImmediately();
-				});
-				controller.onRetry((event: RetryEvent) => {
-					this.events.emit("retry", { ...event, fileId: file.id, groupId: file.groupId });
-				});
-				controller.onWarning((event: WarningEvent) => {
-					this.events.emit("warning", { ...event, fileId: file.id, groupId: file.groupId });
-				});
-
-				const httpResult = await controller.downloadFile({
-					id: file.id,
-					groupId: file.groupId,
-					url: file.url,
-					directory: file.directory,
-					fileName: file.fileName,
-					partPath: file.partPath,
-					resumeOffset: file.downloadedBytes,
-					etag: file.etag,
-					lastModified: file.lastModified,
-					onResumeUnsupported: this.persistence?.onResumeUnsupported,
-					options: { ...file.options, signal },
-					conflictPolicy: file.conflictPolicy,
-					retry: file.retry,
-					checksum: file.checksum,
-					maxBytesPerSecond: file.maxBytesPerSecond,
-					throttleBuckets: this.rootThrottleBucket ? [this.rootThrottleBucket] : undefined,
-				});
-
-				result = httpResult.hlsDetected ? await runHls(httpResult.hlsDetected) : httpResult;
-			}
-
-			if (abortRecord.reason === "paused") {
-				if (this.files.get(fileId)?.status === DownloadStatus.DOWNLOADING) {
-					this.setFileStatus(file, DownloadStatus.PAUSED);
-				}
-				return;
-			}
-			if (abortRecord.reason === "canceled") {
-				this.setFileStatus(file, DownloadStatus.CANCELED);
-				return;
-			}
-
-			file.fileName = result.fileName;
-			file.partPath = undefined;
-			file.downloadedBytes = result.downloadedBytes;
-			file.totalBytes = result.totalBytes;
-			file.etag = result.etag;
-			file.lastModified = result.lastModified;
-			this.setFileStatus(file, DownloadStatus.COMPLETED);
-		} catch (error: unknown) {
-			if (abortRecord.reason === "paused") {
-				if (this.files.get(fileId)?.status === DownloadStatus.DOWNLOADING) {
-					this.setFileStatus(file, DownloadStatus.PAUSED);
-				}
-				return;
-			}
-			if (abortRecord.reason === "canceled") {
-				this.setFileStatus(file, DownloadStatus.CANCELED);
-				return;
-			}
-
-			const normalizedError = error instanceof Error ? error : new Error(String(error));
-			this.consoleLog.show(`Error downloading ${file.fileName ?? file.url}:`, true, normalizedError.message);
-			this.setFileStatus(file, DownloadStatus.FAILED);
-			this.emitError({ error: normalizedError, fileId: file.id, groupId: file.groupId });
-		} finally {
-			this.activeAborts.delete(fileId);
-			if (file.groupId) {
-				const group = this.groups.get(file.groupId);
-				if (group) {
-					this.checkGroupCompletion(group);
-				}
-			} else {
-				this.checkGlobalCompletion();
-			}
-		}
 	}
 
 	private finalizeGroupStatus(group: InternalGroupEntry): void {
@@ -536,9 +378,7 @@ class DownloadManager {
 		if (hasQueuedOrActive || hasActiveGroups || hasQueuedGroups || this.rootQueue.running() > 0 || this.rootQueue.length() > 0) {
 			return;
 		}
-
-		const hasPaused = allFiles.some((f) => f.status === DownloadStatus.PAUSED);
-		if (hasPaused) {
+		if (allFiles.some((f) => f.status === DownloadStatus.PAUSED)) {
 			return;
 		}
 
@@ -568,7 +408,6 @@ class DownloadManager {
 		const groupId = input.id ?? randomUUID();
 		this.ensureUniqueId(groupId);
 
-		// Validate all initial file IDs before mutating state
 		const seenIds = new Set<string>([groupId]);
 		for (const file of input.files ?? []) {
 			if (file.id) {
@@ -580,27 +419,7 @@ class DownloadManager {
 			}
 		}
 
-		const group: InternalGroupEntry = {
-			id: groupId,
-			name: input.name,
-			concurrency,
-			directory: input.directory,
-			status: DownloadStatus.QUEUED,
-			fileIds: [],
-			queue: undefined as unknown as TaskQueue<string>,
-			paused: false,
-			active: false,
-		};
-
-		group.queue = new TaskQueue<string>(async (fileId: string) => {
-			this.queuedGroupFileIds.delete(fileId);
-			await this.executeFile(fileId);
-		}, concurrency);
-		group.queue.pause();
-		group.queue.drain(() => {
-			this.checkGroupCompletion(group);
-		});
-
+		const group = this.createGroupEntry(groupId, input.name, concurrency, input.directory, DownloadStatus.QUEUED);
 		this.groups.set(groupId, group);
 		this.resetRootIfTerminal();
 
@@ -653,303 +472,37 @@ class DownloadManager {
 
 	/** Starts or resumes processing globally, for a group, or for a single file. */
 	start(targetId?: string): void {
-		if (targetId === undefined) {
-			const hasPendingWork =
-				Array.from(this.files.values()).some((f) => f.status === DownloadStatus.QUEUED || f.status === DownloadStatus.PAUSED) ||
-				Array.from(this.groups.values()).some(
-					(g) =>
-						!isTerminalStatus(g.status) &&
-						g.fileIds.some((id) => {
-							const f = this.files.get(id);
-							return f?.status === DownloadStatus.QUEUED || f?.status === DownloadStatus.PAUSED;
-						})
-				);
-			if (isTerminalStatus(this.status) && !hasPendingWork) {
-				return;
-			}
-
-			this.rootPaused = false;
-			this.rootCanceled = false;
-			this.setRootStatus(DownloadStatus.DOWNLOADING);
-
-			// Re-queue individually paused standalone files at the front
-			for (const file of this.files.values()) {
-				if (!file.groupId && file.status === DownloadStatus.PAUSED) {
-					this.setFileStatus(file, DownloadStatus.QUEUED);
-					this.pushRootTask({ kind: "file", id: file.id }, true);
-				}
-			}
-
-			// Resume all paused/active groups and re-queue their paused files at the front
-			for (const group of this.groups.values()) {
-				if (isTerminalStatus(group.status)) {
-					continue;
-				}
-				for (const fileId of group.fileIds) {
-					const file = this.files.get(fileId);
-					if (file && file.status === DownloadStatus.PAUSED) {
-						this.setFileStatus(file, DownloadStatus.QUEUED);
-						this.pushGroupFile(group, file.id, true);
-					}
-				}
-				const hasPending = group.fileIds.some((id) => this.files.get(id)?.status === DownloadStatus.QUEUED);
-				group.paused = false;
-				if (group.active) {
-					this.setGroupStatus(group, DownloadStatus.DOWNLOADING);
-					group.queue.resume();
-				} else if (hasPending) {
-					this.setGroupStatus(group, DownloadStatus.QUEUED);
-					this.pushRootTask({ kind: "group", id: group.id }, true);
-				}
-			}
-
-			this.rootQueue.resume();
-			this.checkGlobalCompletion();
-			return;
-		}
-
-		const group = this.groups.get(targetId);
-		if (group) {
-			group.paused = false;
-			for (const fileId of group.fileIds) {
-				const file = this.files.get(fileId);
-				if (file && file.status === DownloadStatus.PAUSED) {
-					this.setFileStatus(file, DownloadStatus.QUEUED);
-					this.pushGroupFile(group, file.id, true);
-				}
-			}
-			const hasPending = group.fileIds.some((id) => this.files.get(id)?.status === DownloadStatus.QUEUED);
-			if (group.active) {
-				this.setGroupStatus(group, DownloadStatus.DOWNLOADING);
-				group.queue.resume();
-			} else if (hasPending) {
-				this.setGroupStatus(group, DownloadStatus.QUEUED);
-				this.pushRootTask({ kind: "group", id: group.id }, true);
-				if (!this.rootPaused) {
-					this.rootQueue.resume();
-				}
-			}
-			return;
-		}
-
-		const file = this.files.get(targetId);
-		if (file) {
-			if (file.status === DownloadStatus.PAUSED) {
-				this.setFileStatus(file, DownloadStatus.QUEUED);
-			}
-			if (file.status === DownloadStatus.QUEUED) {
-				if (file.groupId) {
-					const parentGroup = this.groups.get(file.groupId);
-					if (parentGroup) {
-						this.removeGroupFile(parentGroup, file.id);
-						this.pushGroupFile(parentGroup, file.id, true);
-						if (!parentGroup.paused && parentGroup.active) {
-							parentGroup.queue.resume();
-						} else if (!parentGroup.active && !this.isRootTaskQueued("group", parentGroup.id)) {
-							this.pushRootTask({ kind: "group", id: parentGroup.id }, true);
-						}
-					}
-				} else {
-					this.removeRootTask("file", file.id);
-					this.pushRootTask({ kind: "file", id: file.id }, true);
-					if (!this.rootPaused) {
-						this.rootQueue.resume();
-					}
-				}
-			}
-			return;
-		}
-
-		throw new DownloadError("ITEM_NOT_FOUND", `Target not found: ${targetId}`);
+		this.lifecycle.start(targetId);
 	}
 
 	/** Alias for `start()` to resume paused queues, groups, or files. */
 	resume(targetId?: string): void {
-		this.start(targetId);
+		this.lifecycle.start(targetId);
 	}
 
 	/** Pauses globally, a group, or a single file, aborting active streams immediately. */
 	pause(targetId?: string): void {
-		if (targetId === undefined) {
-			if (isTerminalStatus(this.status)) {
-				return;
-			}
-			this.rootPaused = true;
-			this.rootQueue.pause();
-			this.setRootStatus(DownloadStatus.PAUSED);
-
-			for (const group of this.groups.values()) {
-				if (!isTerminalStatus(group.status)) {
-					group.paused = true;
-					group.queue.pause();
-					this.setGroupStatus(group, DownloadStatus.PAUSED);
-					group.activeResolve?.();
-				}
-			}
-
-			for (const [fileId, abortRecord] of this.activeAborts.entries()) {
-				const file = this.files.get(fileId);
-				abortRecord.reason = "paused";
-				abortRecord.controller.abort();
-				if (file) {
-					this.setFileStatus(file, DownloadStatus.PAUSED);
-				}
-			}
-			return;
-		}
-
-		const group = this.groups.get(targetId);
-		if (group) {
-			group.paused = true;
-			group.queue.pause();
-			this.removeRootTask("group", group.id);
-			if (!isTerminalStatus(group.status)) {
-				this.setGroupStatus(group, DownloadStatus.PAUSED);
-			}
-			for (const fileId of group.fileIds) {
-				const abortRecord = this.activeAborts.get(fileId);
-				if (abortRecord) {
-					abortRecord.reason = "paused";
-					abortRecord.controller.abort();
-				}
-				const file = this.files.get(fileId);
-				if (file && file.status === DownloadStatus.DOWNLOADING) {
-					this.setFileStatus(file, DownloadStatus.PAUSED);
-				}
-			}
-			group.activeResolve?.();
-			return;
-		}
-
-		const file = this.files.get(targetId);
-		if (file) {
-			if (isTerminalStatus(file.status)) {
-				return;
-			}
-			if (file.groupId) {
-				const parentGroup = this.groups.get(file.groupId);
-				if (parentGroup) {
-					this.removeGroupFile(parentGroup, file.id);
-				}
-			} else {
-				this.removeRootTask("file", file.id);
-			}
-
-			const abortRecord = this.activeAborts.get(file.id);
-			if (abortRecord) {
-				abortRecord.reason = "paused";
-				abortRecord.controller.abort();
-			}
-			this.setFileStatus(file, DownloadStatus.PAUSED);
-			return;
-		}
-
-		throw new DownloadError("ITEM_NOT_FOUND", `Target not found: ${targetId}`);
+		this.lifecycle.pause(targetId);
 	}
 
 	/** Cancels globally, a group, or a single file, aborting active streams and clearing pending items. */
 	cancel(targetId?: string): void {
-		if (targetId === undefined) {
-			this.rootPaused = true;
-			this.rootCanceled = true;
-			this.rootQueue.kill();
-			this.queuedRootKeys.clear();
-			this.queuedGroupFileIds.clear();
+		this.lifecycle.cancel(targetId);
+	}
 
-			for (const group of this.groups.values()) {
-				group.paused = false;
-				group.queue.kill();
-				if (!isTerminalStatus(group.status)) {
-					this.setGroupStatus(group, DownloadStatus.CANCELED);
-				}
-				group.activeResolve?.();
-			}
+	/** Re-enqueues failed downloads globally, for a group, or for a single file keeping the same IDs. */
+	retry(targetId?: string): void {
+		this.lifecycle.retry(targetId);
+	}
 
-			for (const [fileId, abortRecord] of this.activeAborts.entries()) {
-				abortRecord.reason = "canceled";
-				abortRecord.controller.abort();
-				const file = this.files.get(fileId);
-				if (file) {
-					this.setFileStatus(file, DownloadStatus.CANCELED);
-				}
-			}
+	/** Removes a file or group from memory (canceling it first if non-terminal). */
+	remove(targetId: string): void {
+		this.lifecycle.remove(targetId);
+	}
 
-			for (const file of this.files.values()) {
-				if (!isTerminalStatus(file.status)) {
-					this.setFileStatus(file, DownloadStatus.CANCELED);
-					void this.removePartFileSafely(file.partPath);
-					void this.removeHlsTempDirSafely(file.metadata);
-					file.partPath = undefined;
-				}
-			}
-
-			this.setRootStatus(DownloadStatus.CANCELED);
-			return;
-		}
-
-		const group = this.groups.get(targetId);
-		if (group) {
-			group.paused = false;
-			group.queue.kill();
-			this.removeRootTask("group", group.id);
-			for (const fileId of group.fileIds) {
-				this.queuedGroupFileIds.delete(fileId);
-				const abortRecord = this.activeAborts.get(fileId);
-				if (abortRecord) {
-					abortRecord.reason = "canceled";
-					abortRecord.controller.abort();
-				}
-				const file = this.files.get(fileId);
-				if (file && !isTerminalStatus(file.status)) {
-					this.setFileStatus(file, DownloadStatus.CANCELED);
-					void this.removePartFileSafely(file.partPath);
-					void this.removeHlsTempDirSafely(file.metadata);
-					file.partPath = undefined;
-				}
-			}
-			this.setGroupStatus(group, DownloadStatus.CANCELED);
-			group.activeResolve?.();
-			this.checkGlobalCompletion();
-			return;
-		}
-
-		const file = this.files.get(targetId);
-		if (file) {
-			if (isTerminalStatus(file.status)) {
-				return;
-			}
-			if (file.groupId) {
-				const parentGroup = this.groups.get(file.groupId);
-				if (parentGroup) {
-					this.removeGroupFile(parentGroup, file.id);
-				}
-			} else {
-				this.removeRootTask("file", file.id);
-			}
-
-			const abortRecord = this.activeAborts.get(file.id);
-			if (abortRecord) {
-				abortRecord.reason = "canceled";
-				abortRecord.controller.abort();
-			}
-			const partPathToRemove = file.partPath;
-			file.partPath = undefined;
-			this.setFileStatus(file, DownloadStatus.CANCELED);
-			void this.removePartFileSafely(partPathToRemove);
-			void this.removeHlsTempDirSafely(file.metadata);
-
-			if (file.groupId) {
-				const parentGroup = this.groups.get(file.groupId);
-				if (parentGroup) {
-					this.checkGroupCompletion(parentGroup);
-				}
-			} else {
-				this.checkGlobalCompletion();
-			}
-			return;
-		}
-
-		throw new DownloadError("ITEM_NOT_FOUND", `Target not found: ${targetId}`);
+	/** Removes completed files (and any completed groups that become empty). Returns the number of removed files. */
+	clearCompleted(): number {
+		return this.lifecycle.clearCompleted();
 	}
 
 	/** Forces an immediate write of any pending state changes to the configured `StateStore`. */
@@ -987,25 +540,7 @@ class DownloadManager {
 					continue;
 				}
 				const groupStatus = persistedGroup.status === DownloadStatus.DOWNLOADING ? DownloadStatus.PAUSED : persistedGroup.status;
-				const group: InternalGroupEntry = {
-					id: persistedGroup.id,
-					name: persistedGroup.name,
-					concurrency: validateConcurrency(persistedGroup.concurrency),
-					directory: persistedGroup.directory,
-					status: groupStatus,
-					fileIds: [],
-					queue: undefined as unknown as TaskQueue<string>,
-					paused: groupStatus === DownloadStatus.PAUSED,
-					active: false,
-				};
-				group.queue = new TaskQueue<string>(async (fileId: string) => {
-					this.queuedGroupFileIds.delete(fileId);
-					await this.executeFile(fileId);
-				}, group.concurrency);
-				group.queue.pause();
-				group.queue.drain(() => {
-					this.checkGroupCompletion(group);
-				});
+				const group = this.createGroupEntry(persistedGroup.id, persistedGroup.name, validateConcurrency(persistedGroup.concurrency), persistedGroup.directory, groupStatus);
 				this.groups.set(group.id, group);
 				restoredGroups++;
 			}
@@ -1116,174 +651,22 @@ class DownloadManager {
 			totalBytes: file.totalBytes,
 		}));
 
-		const summary = computeQueueSummary(files);
-
 		return {
 			status: this.status,
 			concurrency: this.rootQueue.getConcurrency(),
-			summary,
+			summary: computeQueueSummary(files),
 			progress: computeAggregateProgress(files),
 			files,
-			groups: Array.from(this.groups.values()).map((group) => {
-				const groupFiles = files.filter((f) => f.groupId === group.id);
-				return {
-					id: group.id,
-					name: group.name,
-					status: group.status,
-					concurrency: group.concurrency,
-					directory: group.directory,
-					fileIds: [...group.fileIds],
-					progress: computeAggregateProgress(groupFiles),
-				};
-			}),
+			groups: Array.from(this.groups.values()).map((group) => ({
+				id: group.id,
+				name: group.name,
+				status: group.status,
+				concurrency: group.concurrency,
+				directory: group.directory,
+				fileIds: [...group.fileIds],
+				progress: computeAggregateProgress(files.filter((f) => f.groupId === group.id)),
+			})),
 		};
-	}
-
-	/** Re-enqueues failed downloads globally, for a group, or for a single file keeping the same IDs. */
-	retry(targetId?: string): void {
-		const requeueFile = (file: InternalFileEntry): void => {
-			if (file.status !== DownloadStatus.FAILED) {
-				return;
-			}
-			this.setFileStatus(file, DownloadStatus.QUEUED);
-			if (file.groupId) {
-				const parentGroup = this.groups.get(file.groupId);
-				if (parentGroup) {
-					this.pushGroupFile(parentGroup, file.id, true);
-					if (isTerminalStatus(parentGroup.status)) {
-						this.setGroupStatus(parentGroup, DownloadStatus.QUEUED);
-					}
-					if (!parentGroup.active && !this.isRootTaskQueued("group", parentGroup.id)) {
-						this.pushRootTask({ kind: "group", id: parentGroup.id }, true);
-					}
-					if (!parentGroup.paused && parentGroup.active) {
-						parentGroup.queue.resume();
-					}
-				}
-			} else {
-				this.pushRootTask({ kind: "file", id: file.id }, true);
-			}
-		};
-
-		if (targetId === undefined) {
-			let count = 0;
-			for (const file of this.files.values()) {
-				if (file.status === DownloadStatus.FAILED) {
-					requeueFile(file);
-					count++;
-				}
-			}
-			if (count > 0) {
-				this.resetRootIfTerminal();
-				if (!this.rootPaused) {
-					this.rootQueue.resume();
-				}
-			}
-			return;
-		}
-
-		const group = this.groups.get(targetId);
-		if (group) {
-			let count = 0;
-			for (const fileId of group.fileIds) {
-				const file = this.files.get(fileId);
-				if (file && file.status === DownloadStatus.FAILED) {
-					requeueFile(file);
-					count++;
-				}
-			}
-			if (count > 0) {
-				this.resetRootIfTerminal();
-				if (!this.rootPaused) {
-					this.rootQueue.resume();
-				}
-			}
-			return;
-		}
-
-		const file = this.files.get(targetId);
-		if (file) {
-			if (file.status === DownloadStatus.FAILED) {
-				requeueFile(file);
-				this.resetRootIfTerminal();
-				if (!this.rootPaused) {
-					this.rootQueue.resume();
-				}
-			}
-			return;
-		}
-
-		throw new DownloadError("ITEM_NOT_FOUND", `Target not found: ${targetId}`);
-	}
-
-	/** Removes a file or group from memory (canceling it first if non-terminal). */
-	remove(targetId: string): void {
-		const group = this.groups.get(targetId);
-		if (group) {
-			if (!isTerminalStatus(group.status)) {
-				this.cancel(targetId);
-			}
-			this.removeRootTask("group", group.id);
-			for (const fileId of group.fileIds) {
-				this.queuedGroupFileIds.delete(fileId);
-				this.files.delete(fileId);
-			}
-			this.groups.delete(group.id);
-			this.persistImmediately();
-			return;
-		}
-
-		const file = this.files.get(targetId);
-		if (file) {
-			if (!isTerminalStatus(file.status)) {
-				this.cancel(targetId);
-			}
-			if (file.groupId) {
-				const parentGroup = this.groups.get(file.groupId);
-				if (parentGroup) {
-					this.removeGroupFile(parentGroup, file.id);
-					parentGroup.fileIds = parentGroup.fileIds.filter((id) => id !== file.id);
-				}
-			} else {
-				this.removeRootTask("file", file.id);
-			}
-			this.files.delete(file.id);
-			this.persistImmediately();
-			return;
-		}
-
-		throw new DownloadError("ITEM_NOT_FOUND", `Target not found: ${targetId}`);
-	}
-
-	/** Removes completed files (and any completed groups that become empty). Returns the number of removed files. */
-	clearCompleted(): number {
-		let removedCount = 0;
-
-		for (const [fileId, file] of Array.from(this.files.entries())) {
-			if (file.status !== DownloadStatus.COMPLETED) {
-				continue;
-			}
-			if (file.groupId) {
-				const parentGroup = this.groups.get(file.groupId);
-				if (parentGroup) {
-					parentGroup.fileIds = parentGroup.fileIds.filter((id) => id !== fileId);
-				}
-			}
-			this.files.delete(fileId);
-			removedCount++;
-		}
-
-		for (const [groupId, group] of Array.from(this.groups.entries())) {
-			if (group.status === DownloadStatus.COMPLETED && group.fileIds.length === 0) {
-				this.groups.delete(groupId);
-			}
-		}
-
-		if (removedCount > 0) {
-			this.persistImmediately();
-		}
-
-		return removedCount;
 	}
 
 	onProgress(callback: (progress: DownloadProgress) => void): () => void {

@@ -1,7 +1,7 @@
 # Tarefas do Projeto
 
 > **Meta:** implementação das Specs 001 (fila unificada e controle granular), 002 (pausa/retomada persistente) e 003 (HLS/.m3u8) no `@heliomarpm/dl-stream`\
-> **Organização:** Prioridade simples | **Status:** em desenvolvimento | **Progresso:** 35/37 (94%) | **WIP:** 0/2 | **Atualizado em:** 2026-12-20
+> **Organização:** Prioridade simples | **Status:** em desenvolvimento | **Progresso:** 36/37 (97%) | **WIP:** 0/2 | **Atualizado em:** 2026-12-20
 
 ## Em progresso
 
@@ -23,10 +23,7 @@
 
 ### Média Prioridade
 
-- [ ] **T-039 · P2 · Extrair coordenação de grupos e ciclo de vida (`start`/`pause`/`cancel`) de `DownloadManager.ts`**
-  - Origem: refactor | Dep.: nenhuma
-  - Ref: [DownloadManager.ts](../src/core/DownloadManager.ts)
-  - DoD: extrair helpers/coordenador interno para operações por alvo (`root`/`group`/`file`) reduzindo `DownloadManager.ts` sem alterar comportamento externo; `npm run typecheck`, `npm run build`, `npm test` (70/70) e `npx biome check src` verdes.
+(nenhuma)
 
 ### Baixa Prioridade
 
@@ -39,6 +36,11 @@
 (nenhum)
 
 ## Concluídas recentemente
+
+- [x] **T-039 · P2 · Extrair coordenação de grupos, execução e ciclo de vida de `DownloadManager.ts`** (2026-12-20)
+  - Origem: refactor | Dep.: nenhuma
+  - Arquivos: [DownloadTypes.ts](../src/core/DownloadTypes.ts), [FileExecutor.ts](../src/core/FileExecutor.ts), [LifecycleCoordinator.ts](../src/core/LifecycleCoordinator.ts), [DownloadManager.ts](../src/core/DownloadManager.ts)
+  - Evidência: `DownloadManager.ts` reduzido de `1.332` para `715` linhas (`-51%` vs `1.464` original); `npm run typecheck` (exit 0), `npm run build` (exit 0), `npm test` (6/6 suites, 70/70 passaram, nenhum teste alterado) e `npx biome check src` (33 arquivos, 0 erros, 0 warnings).
 
 - [x] **T-038 · P2 · Atualizar `README.md`, validar `npm run docs` (Rspress/TypeDoc) e smoke tests ESM/CJS** (2026-12-19)
   - Origem: manual | Dep.: T-035, T-036, T-037
