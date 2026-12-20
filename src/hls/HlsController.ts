@@ -7,7 +7,7 @@ import { pipeline } from "node:stream/promises";
 import type { DownloadFileResult } from "../core/Controller";
 import { DownloadError } from "../core/errors";
 import type { DownloadFileInput, DownloadProgress, DownloadRequestOptions, RetryEvent, RetryOptions, WarningEvent } from "../core/interfaces";
-import { FileHelper, SpeedFormatter } from "../core/utils";
+import { FileHelper, SpeedFormatter, verifyFileChecksum } from "../core/utils";
 import { TaskQueue } from "../core/utils/TaskQueue";
 import { FfmpegRemuxer } from "./FfmpegRemuxer";
 import { HlsDecryptor } from "./HlsDecryptor";
@@ -487,6 +487,16 @@ export class HlsController {
 			finalFileName = target.fileName;
 			finalFullPath = target.fullPath;
 			finalBytes = stat.size;
+		}
+
+		if (item.checksum) {
+			try {
+				await verifyFileChecksum(finalFullPath, item.checksum);
+			} catch (checksumError) {
+				await fsPromises.unlink(finalFullPath).catch(() => {});
+				await fsPromises.rm(tempDir, { recursive: true, force: true }).catch(() => {});
+				throw checksumError;
+			}
 		}
 
 		// Clean up temp directory only after final output succeeds (RNF-02)

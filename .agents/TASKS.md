@@ -1,7 +1,7 @@
 # Tarefas do Projeto
 
 > **Meta:** implementação das Specs 001 (fila unificada e controle granular), 002 (pausa/retomada persistente) e 003 (HLS/.m3u8) no `@heliomarpm/dl-stream`\
-> **Organização:** Prioridade simples | **Status:** em desenvolvimento | **Progresso:** 31/32 (96%) | **WIP:** 0/2 | **Atualizado em:** 2026-12-19
+> **Organização:** Prioridade simples | **Status:** em desenvolvimento | **Progresso:** 35/36 (97%) | **WIP:** 0/2 | **Atualizado em:** 2026-12-19
 
 ## Em progresso
 
@@ -36,6 +36,24 @@
 (nenhum)
 
 ## Concluídas recentemente
+
+- [x] **T-038 · P2 · Atualizar `README.md`, validar `npm run docs` (Rspress/TypeDoc) e smoke tests ESM/CJS** (2026-12-19)
+  - Origem: manual | Dep.: T-035, T-036, T-037
+  - Arquivos: [README.md](../README.md)
+  - Evidência: `npm run docs` (exit 0, 70 páginas geradas em `doc_build/`, web `1082.3 kB`, node `1276.6 kB`), smoke tests ESM/CJS verdes.
+
+- [x] **T-037 · P2 · Adicionar progresso agregado (`AggregateProgress`) em `QueueSnapshot` e `GroupSnapshot`** (2026-12-19)
+  - Origem: manual | Dep.: nenhuma
+  - Arquivos: [DownloadItem.ts](../src/core/interfaces/DownloadItem.ts), [interfaces/index.ts](../src/core/interfaces/index.ts), [DownloadManager.ts](../src/core/DownloadManager.ts), [test/dm.test.ts](../test/dm.test.ts)
+  - Evidência: `test/dm.test.ts` (12/12 passaram), `npm run typecheck` (exit 0), `npm run build` (exit 0).
+- [x] **T-036 · P2 · Implementar limite de velocidade (`TokenBucket` / `maxBytesPerSecond`) global e por arquivo** (2026-12-19)
+  - Origem: manual | Dep.: nenhuma
+  - Arquivos: [BandwidthThrottle.ts](../src/core/utils/BandwidthThrottle.ts), [utils/index.ts](../src/core/utils/index.ts), [Controller.ts](../src/core/Controller.ts), [DownloadManager.ts](../src/core/DownloadManager.ts), [test/controller.test.ts](../test/controller.test.ts)
+  - Evidência: `test/controller.test.ts` (10/10 passaram), `npx biome check src` (27 arquivos, 0 erros, 0 warnings).
+- [x] **T-035 · P2 · Implementar verificação de integridade (`sha256` / `sha512` / `md5`) com `CHECKSUM_MISMATCH`** (2026-12-19)
+  - Origem: manual | Dep.: nenhuma
+  - Arquivos: [ChecksumHelper.ts](../src/core/utils/ChecksumHelper.ts), [DownloadError.ts](../src/core/errors/DownloadError.ts), [Controller.ts](../src/core/Controller.ts), [HlsController.ts](../src/hls/HlsController.ts), [DownloadManager.ts](../src/core/DownloadManager.ts), [test/controller.test.ts](../test/controller.test.ts)
+  - Evidência: `npm test` (6/6 suites, 70/70 testes passaram), smoke tests ESM/CJS verdes.
 
 - [x] **T-034 · P1 · Implementar `retry(targetId?)`, `remove(targetId)` e `clearCompleted()` em `DownloadManager`** (2026-12-19)
   - Origem: manual | Dep.: nenhuma

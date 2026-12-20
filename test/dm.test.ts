@@ -373,6 +373,42 @@ describe("DownloadManager", () => {
 		expect(() => dm.remove("missing-id")).toThrowError(/Target not found/);
 	});
 
+	it("should compute aggregated progress for groups and root snapshot (T-037)", async () => {
+		vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+			if (String(input).includes("big")) {
+				return new Response("12345678", { status: 200, headers: { "content-length": "8" } });
+			}
+			return new Response("ab", { status: 200, headers: { "content-length": "2" } });
+		});
+
+		const dm = new DownloadManager({ concurrency: 2 });
+		const groupId = dm.addGroup({
+			id: "g-agg",
+			directory: TEST_DIR,
+			files: [
+				{ id: "a1", url: "https://example.com/small.txt", fileName: "small.txt" },
+				{ id: "a2", url: "https://example.com/big.txt", fileName: "big.txt" },
+			],
+		});
+
+		const done = new Promise<void>((resolve) => dm.onComplete(() => resolve()));
+		dm.start();
+		await done;
+
+		const snapshot = dm.getSnapshot();
+		expect(snapshot.progress).toEqual({
+			downloadedBytes: 10,
+			totalBytes: 10,
+			percentage: 100,
+		});
+		const groupSnap = snapshot.groups.find((g) => g.id === groupId);
+		expect(groupSnap?.progress).toEqual({
+			downloadedBytes: 10,
+			totalBytes: 10,
+			percentage: 100,
+		});
+	});
+
 	it("should declare engines.node >=22.18.0 and zero runtime dependencies (CA-11)", () => {
 		const pkg = JSON.parse(readFileSync("./package.json", "utf8")) as {
 			engines?: { node?: string };

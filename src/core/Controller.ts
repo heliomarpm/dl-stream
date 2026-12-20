@@ -8,7 +8,7 @@ import { isHlsContentType } from "../hls/HlsParser";
 import { DownloadError, type DownloadErrorCode } from "./errors";
 import type { DownloadFileInput, DownloadProgress, RetryEvent, RetryOptions, WarningEvent } from "./interfaces";
 import type { ResumeUnsupportedPolicy } from "./persistence";
-import { ConsoleLog, FileHelper, SpeedFormatter } from "./utils";
+import { ConsoleLog, createThrottleStream, FileHelper, SpeedFormatter, TokenBucket, verifyFileChecksum } from "./utils";
 
 /** @internal */
 const DEFAULT_TIMEOUT_MS = 5000;
@@ -52,6 +52,7 @@ export type ControllerDownloadInput = DownloadFileInput & {
 	etag?: string;
 	lastModified?: string;
 	onResumeUnsupported?: ResumeUnsupportedPolicy;
+	throttleBuckets?: TokenBucket[];
 };
 
 async function cancelBodySafely(body: ReadableStream<Uint8Array> | null): Promise<void> {
@@ -195,7 +196,13 @@ class Controller {
 		if (!(error instanceof DownloadError)) {
 			return false;
 		}
-		if (error.code === "FILE_NOT_FOUND" || error.code === "EMPTY_RESPONSE_BODY" || error.code === "RESUME_NOT_SUPPORTED" || error.code === "REMOTE_FILE_CHANGED") {
+		if (
+			error.code === "FILE_NOT_FOUND" ||
+			error.code === "EMPTY_RESPONSE_BODY" ||
+			error.code === "CHECKSUM_MISMATCH" ||
+			error.code === "RESUME_NOT_SUPPORTED" ||
+			error.code === "REMOTE_FILE_CHANGED"
+		) {
 			return true;
 		}
 		if (error.statusCode !== undefined && !retryableStatusCodes.includes(error.statusCode)) {
@@ -475,7 +482,27 @@ class Controller {
 					this.emitProgress(progress);
 				});
 
-				await pipeline(readable, writerStream);
+				const activeBuckets: TokenBucket[] = [...(item.throttleBuckets ?? [])];
+				if (item.maxBytesPerSecond !== undefined && item.maxBytesPerSecond > 0) {
+					activeBuckets.push(new TokenBucket(item.maxBytesPerSecond));
+				}
+
+				if (activeBuckets.length > 0) {
+					const throttleStreams = activeBuckets.map((bucket) => createThrottleStream(bucket, signal));
+					await pipeline([readable, ...throttleStreams, writerStream]);
+				} else {
+					await pipeline(readable, writerStream);
+				}
+
+				if (item.checksum) {
+					try {
+						await verifyFileChecksum(partPath, item.checksum);
+					} catch (checksumError) {
+						await fsPromises.unlink(partPath).catch(() => {});
+						throw checksumError;
+					}
+				}
+
 				await fsPromises.rename(partPath, fullPath);
 				this.consoleLog.show(`Download of ${fileName} completed`);
 

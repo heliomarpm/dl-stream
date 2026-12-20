@@ -1,4 +1,7 @@
 export type {
+	AggregateProgress,
+	ChecksumAlgorithm,
+	ChecksumOptions,
 	DownloadFileInput,
 	DownloadGroupInput,
 	DownloadItem,

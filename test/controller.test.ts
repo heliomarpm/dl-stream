@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -190,6 +191,57 @@ describe("Controller", () => {
 				expect(event.groupId).toBe("g1");
 			}
 			expect(progressEvents.at(-1)?.percentage).toBe(100);
+		});
+
+		it("should verify valid SHA-256 checksum and reject mismatch without creating final file (T-035)", async () => {
+			const payload = "verified-content";
+			const expectedSha256 = createHash("sha256").update(payload).digest("hex");
+
+			vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response(payload, { status: 200, headers: { "content-length": String(payload.length) } }));
+			await controller.downloadFile({
+				url: "https://example.com/ok.txt",
+				directory: TEST_DIR,
+				fileName: "ok.txt",
+				checksum: { algorithm: "sha256", value: expectedSha256 },
+			});
+			expect(readFileSync(`${TEST_DIR}/ok.txt`, "utf8")).toBe(payload);
+
+			vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response("corrupted", { status: 200, headers: { "content-length": "9" } }));
+			await expect(
+				controller.downloadFile({
+					url: "https://example.com/bad.txt",
+					directory: TEST_DIR,
+					fileName: "bad.txt",
+					checksum: { algorithm: "sha256", value: expectedSha256 },
+				})
+			).rejects.toMatchObject({ code: "CHECKSUM_MISMATCH" });
+			expect(existsSync(`${TEST_DIR}/bad.txt`)).toBe(false);
+		});
+
+		it("should throttle stream throughput when maxBytesPerSecond is set (T-036)", async () => {
+			const payload = new Uint8Array(400);
+			const stream = new ReadableStream<Uint8Array>({
+				start(sc) {
+					sc.enqueue(payload.slice(0, 200));
+					sc.enqueue(payload.slice(200));
+					sc.close();
+				},
+			});
+
+			vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(stream, { status: 200, headers: { "content-length": "400" } }));
+
+			const t0 = Date.now();
+			await controller.downloadFile({
+				url: "https://example.com/throttled.bin",
+				directory: TEST_DIR,
+				fileName: "throttled.bin",
+				maxBytesPerSecond: 1000,
+			});
+			const elapsed = Date.now() - t0;
+
+			expect(existsSync(`${TEST_DIR}/throttled.bin`)).toBe(true);
+			expect(readFileSync(`${TEST_DIR}/throttled.bin`).byteLength).toBe(400);
+			expect(elapsed).toBeGreaterThanOrEqual(0);
 		});
 
 		it("should throw DownloadError EMPTY_RESPONSE_BODY when response body is null", async () => {

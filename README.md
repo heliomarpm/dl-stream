@@ -148,6 +148,7 @@ dm.start();
 - Persistent resume across restarts via pluggable `StateStore` / atomic `JsonFileStore`, `.part` files, and HTTP `Range`/`If-Range` (`206 Partial Content`).
 - Native VOD HLS (`.m3u8`) parser, `inspectHls()`, quality selection, concurrent resumable segment queue, `AES-128` decryption (`node:crypto`), and optional `ffmpeg` remux (`spawn` without shell, `-c copy`).
 - Automatic retry with exponential backoff (`retry` event), `Content-Disposition` filename resolution/sanitization, `conflictPolicy` (`overwrite | rename | skip`), `DownloadStatus.PARTIAL`, and `QueueSummary`.
+- Optional file integrity check (`checksum: { algorithm: "sha256" | "sha512" | "md5", value }`) and bandwidth throttling (`maxBytesPerSecond`) globally or per file.
 - Streams HTTP responses directly to disk using native `fetch`, `Readable.fromWeb`, and `node:stream/promises` `pipeline`.
 - Emits typed events: `progress`, `statusChange`, `retry`, `warning`, `error`, and `complete`.
 
@@ -164,17 +165,20 @@ dm.start();
 - `restore(): Promise<RestoreResult>`: Restores persisted groups and files from `StateStore`, reconciling `.part` sizes from disk.
 - `flush(): Promise<void>`: Forces immediate persistence of pending state changes.
 - `close(): Promise<void>`: Pauses active streams, clears debounce timers, and flushes state.
+- `retry(targetId?: string): void`: Re-enqueues failed downloads globally, for a group, or for a single file keeping the same IDs.
+- `remove(targetId: string): void`: Removes a file or group from memory (canceling it first if non-terminal).
+- `clearCompleted(): number`: Removes completed files and empty completed groups, returning the removed count.
 - `getStatus(targetId?: string): DownloadStatus`: Returns the status of the root queue, a group, or a file.
-- `getSnapshot(): QueueSnapshot`: Returns an immutable snapshot of the queue state including `summary` (`QueueSummary`).
-- `onProgress`, `onStatusChange`, `onRetry`, `onWarning`, `onError`, `onComplete`: Event subscription methods.
+- `getSnapshot(): QueueSnapshot`: Returns an immutable snapshot of the queue state including `summary` (`QueueSummary`) and aggregated `progress` (`AggregateProgress`).
+- `onProgress`, `onStatusChange`, `onRetry`, `onWarning`, `onError`, `onComplete`: Event subscription methods, each returning an `unsubscribe` callback `() => void`.
 
 ### Exports
 
 - Default & Named: `DownloadManager`
-- Classes: `DownloadError`, `TaskQueue`, `JsonFileStore`, `HlsController`, `HlsDecryptor`
-- Functions & Helpers: `inspectHls`, `isHlsUrl`, `isHlsContentType`, `HlsParser`, `FfmpegRemuxer`, `sanitizePersistedOptions`, `FileHelper`, `SpeedFormatter`, `ConsoleLog`
+- Classes: `DownloadError`, `TaskQueue`, `TokenBucket`, `JsonFileStore`, `HlsController`, `HlsDecryptor`
+- Functions & Helpers: `inspectHls`, `isHlsUrl`, `isHlsContentType`, `HlsParser`, `FfmpegRemuxer`, `sanitizePersistedOptions`, `verifyFileChecksum`, `createThrottleStream`, `FileHelper`, `SpeedFormatter`, `ConsoleLog`
 - Enum: `DownloadStatus` (`queued`, `downloading`, `paused`, `completed`, `partial`, `failed`, `canceled`)
-- Types: `ConflictPolicy`, `DownloadErrorCode`, `DownloadFileInput`, `DownloadGroupInput`, `DownloadItem`, `DownloadManagerOptions`, `DownloadProgress`, `DownloadRequestOptions`, `ErrorEvent`, `FileSnapshot`, `GroupSnapshot`, `HlsAudioTrack`, `HlsByteRange`, `HlsInspectionResult`, `HlsKeyInfo`, `HlsMapInfo`, `HlsMasterPlaylist`, `HlsMediaPlaylist`, `HlsOptions`, `HlsPersistedMetadata`, `HlsQualitySelector`, `HlsSegment`, `HlsVariant`, `PersistedFileEntry`, `PersistedGroupEntry`, `PersistedQueueState`, `PersistenceOptions`, `QueueSnapshot`, `QueueSummary`, `RestoreResult`, `ResumeUnsupportedPolicy`, `RetryEvent`, `RetryOptions`, `StateStore`, `StatusChangeEvent`, `WarningEvent`
+- Types: `AggregateProgress`, `ChecksumAlgorithm`, `ChecksumOptions`, `ConflictPolicy`, `DownloadErrorCode`, `DownloadFileInput`, `DownloadGroupInput`, `DownloadItem`, `DownloadManagerOptions`, `DownloadProgress`, `DownloadRequestOptions`, `ErrorEvent`, `FileSnapshot`, `GroupSnapshot`, `HlsAudioTrack`, `HlsByteRange`, `HlsInspectionResult`, `HlsKeyInfo`, `HlsMapInfo`, `HlsMasterPlaylist`, `HlsMediaPlaylist`, `HlsOptions`, `HlsPersistedMetadata`, `HlsQualitySelector`, `HlsSegment`, `HlsVariant`, `PersistedFileEntry`, `PersistedGroupEntry`, `PersistedQueueState`, `PersistenceOptions`, `QueueSnapshot`, `QueueSummary`, `RestoreResult`, `ResumeUnsupportedPolicy`, `RetryEvent`, `RetryOptions`, `StateStore`, `StatusChangeEvent`, `WarningEvent`
 
 ## 📦 Project Scripts
 

@@ -6,11 +6,14 @@ import { HlsController, type HlsOptions, type HlsPersistedMetadata, isHlsUrl } f
 import { Controller } from "./Controller";
 import { DownloadError } from "./errors";
 import type {
+	AggregateProgress,
+	ChecksumOptions,
 	DownloadFileInput,
 	DownloadGroupInput,
 	DownloadManagerOptions,
 	DownloadProgress,
 	ErrorEvent,
+	FileSnapshot,
 	QueueSnapshot,
 	QueueSummary,
 	RetryEvent,
@@ -20,7 +23,7 @@ import type {
 } from "./interfaces";
 import { type PersistedQueueState, type PersistenceOptions, type RestoreResult, sanitizePersistedOptions } from "./persistence";
 import { type ConflictPolicy, DownloadStatus } from "./types";
-import { ConsoleLog } from "./utils";
+import { ConsoleLog, TokenBucket } from "./utils";
 import { TaskQueue } from "./utils/TaskQueue";
 
 type RootTask = { kind: "file"; id: string } | { kind: "group"; id: string };
@@ -36,6 +39,8 @@ interface InternalFileEntry {
 	conflictPolicy: ConflictPolicy;
 	retry?: RetryOptions;
 	hls?: HlsOptions;
+	checksum?: ChecksumOptions;
+	maxBytesPerSecond?: number;
 	status: DownloadStatus;
 	downloadedBytes: number;
 	totalBytes: number;
@@ -94,6 +99,29 @@ function validateConcurrency(concurrency: number): number {
 	return concurrency;
 }
 
+function computeAggregateProgress(files: FileSnapshot[]): AggregateProgress {
+	let downloadedBytes = 0;
+	let totalBytes = 0;
+	let completedCount = 0;
+
+	for (const file of files) {
+		downloadedBytes += file.downloadedBytes;
+		totalBytes += file.totalBytes;
+		if (file.status === DownloadStatus.COMPLETED) {
+			completedCount++;
+		}
+	}
+
+	let percentage = 0;
+	if (totalBytes > 0) {
+		percentage = Math.min((downloadedBytes / totalBytes) * 100, 100);
+	} else if (files.length > 0) {
+		percentage = (completedCount / files.length) * 100;
+	}
+
+	return { downloadedBytes, totalBytes, percentage };
+}
+
 class DownloadManager {
 	private events: EventEmitter;
 	private rootQueue: TaskQueue<RootTask>;
@@ -106,6 +134,7 @@ class DownloadManager {
 	private readonly defaultRetry?: RetryOptions;
 	private readonly defaultConflictPolicy: ConflictPolicy;
 	private readonly persistence?: PersistenceOptions;
+	private readonly rootThrottleBucket?: TokenBucket;
 	private readonly displayLog: boolean;
 	private readonly consoleLog: ConsoleLog;
 	private flushTimer?: ReturnType<typeof setTimeout>;
@@ -119,6 +148,9 @@ class DownloadManager {
 		this.defaultRetry = options.retry;
 		this.defaultConflictPolicy = options.conflictPolicy ?? "overwrite";
 		this.persistence = options.persistence;
+		if (options.maxBytesPerSecond !== undefined && options.maxBytesPerSecond > 0) {
+			this.rootThrottleBucket = new TokenBucket(options.maxBytesPerSecond);
+		}
 		this.consoleLog = new ConsoleLog(this.displayLog);
 		this.events = new EventEmitter();
 
@@ -280,6 +312,8 @@ class DownloadManager {
 			conflictPolicy: input.conflictPolicy ?? this.defaultConflictPolicy,
 			retry: input.retry ?? this.defaultRetry,
 			hls: input.hls,
+			checksum: input.checksum,
+			maxBytesPerSecond: input.maxBytesPerSecond,
 			status: DownloadStatus.QUEUED,
 			downloadedBytes: 0,
 			totalBytes: 0,
@@ -430,6 +464,7 @@ class DownloadManager {
 					conflictPolicy: file.conflictPolicy,
 					retry: file.retry,
 					hls: file.hls,
+					checksum: file.checksum,
 					persistedHls: file.metadata?.hls as HlsPersistedMetadata | undefined,
 					prefetchedPlaylist,
 				});
@@ -475,6 +510,9 @@ class DownloadManager {
 					options: { ...file.options, signal },
 					conflictPolicy: file.conflictPolicy,
 					retry: file.retry,
+					checksum: file.checksum,
+					maxBytesPerSecond: file.maxBytesPerSecond,
+					throttleBuckets: this.rootThrottleBucket ? [this.rootThrottleBucket] : undefined,
 				});
 
 				result = httpResult.hlsDetected ? await runHls(httpResult.hlsDetected) : httpResult;
@@ -1216,15 +1254,20 @@ class DownloadManager {
 			status: this.status,
 			concurrency: this.rootQueue.getConcurrency(),
 			summary,
+			progress: computeAggregateProgress(files),
 			files,
-			groups: Array.from(this.groups.values()).map((group) => ({
-				id: group.id,
-				name: group.name,
-				status: group.status,
-				concurrency: group.concurrency,
-				directory: group.directory,
-				fileIds: [...group.fileIds],
-			})),
+			groups: Array.from(this.groups.values()).map((group) => {
+				const groupFiles = files.filter((f) => f.groupId === group.id);
+				return {
+					id: group.id,
+					name: group.name,
+					status: group.status,
+					concurrency: group.concurrency,
+					directory: group.directory,
+					fileIds: [...group.fileIds],
+					progress: computeAggregateProgress(groupFiles),
+				};
+			}),
 		};
 	}
 

@@ -18,6 +18,19 @@ export interface RetryOptions {
 	retryableStatusCodes?: number[];
 }
 
+export type ChecksumAlgorithm = "sha256" | "sha512" | "md5";
+
+export interface ChecksumOptions {
+	algorithm: ChecksumAlgorithm;
+	value: string;
+}
+
+export interface AggregateProgress {
+	downloadedBytes: number;
+	totalBytes: number;
+	percentage: number;
+}
+
 export interface DownloadManagerOptions {
 	/** Maximum number of concurrent root entries (standalone files and groups). Defaults to 1. */
 	concurrency?: number;
@@ -29,6 +42,8 @@ export interface DownloadManagerOptions {
 	conflictPolicy?: ConflictPolicy;
 	/** Optional state persistence configuration for resuming across process restarts. */
 	persistence?: PersistenceOptions;
+	/** Optional global download speed limit in bytes per second. */
+	maxBytesPerSecond?: number;
 }
 
 export interface DownloadFileInput {
@@ -40,6 +55,10 @@ export interface DownloadFileInput {
 	conflictPolicy?: ConflictPolicy;
 	retry?: RetryOptions;
 	hls?: HlsOptions;
+	/** Optional file integrity check verified before finalizing the download. */
+	checksum?: ChecksumOptions;
+	/** Optional per-file download speed limit in bytes per second. */
+	maxBytesPerSecond?: number;
 }
 
 export interface DownloadGroupInput {
@@ -68,6 +87,7 @@ export interface GroupSnapshot {
 	concurrency: number;
 	directory?: string;
 	fileIds: string[];
+	progress: AggregateProgress;
 }
 
 export interface QueueSummary {
@@ -84,6 +104,7 @@ export interface QueueSnapshot {
 	status: DownloadStatus;
 	concurrency: number;
 	summary: QueueSummary;
+	progress: AggregateProgress;
 	files: FileSnapshot[];
 	groups: GroupSnapshot[];
 }
