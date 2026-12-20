@@ -659,7 +659,7 @@ describe("DownloadManager", () => {
 		dm.pause("lc-ok");
 		expect(dm.getStatus("lc-ok")).toBe(DownloadStatus.PAUSED);
 		dm.start("lc-ok");
-		expect(dm.getStatus("lc-ok")).toBe(DownloadStatus.QUEUED);
+		expect(dm.getStatus("lc-ok")).toBe(DownloadStatus.DOWNLOADING);
 
 		const done = new Promise<void>((resolve) => {
 			const off = dm.onComplete(() => {
@@ -690,6 +690,71 @@ describe("DownloadManager", () => {
 		dm.start();
 		await done2;
 		expect(dm.getStatus("lc-g2-f1")).toBe(DownloadStatus.COMPLETED);
+	});
+
+	it("should isolate start(targetId) to only the targeted file or group", async () => {
+		const started: string[] = [];
+		let releaseAll!: () => void;
+		const gate = new Promise<void>((resolve) => {
+			releaseAll = resolve;
+		});
+
+		vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+			const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+			started.push(url);
+			await gate;
+			return new Response("ok", { status: 200, headers: { "content-length": "2" } });
+		});
+
+		const dm = new DownloadManager({ concurrency: 2 });
+		dm.addFile({ id: "iso-a", url: "https://example.com/iso-a.txt", directory: TEST_DIR });
+		dm.addFile({ id: "iso-b", url: "https://example.com/iso-b.txt", directory: TEST_DIR });
+		dm.addGroup({
+			id: "iso-g",
+			concurrency: 1,
+			directory: TEST_DIR,
+			files: [
+				{ id: "iso-g1", url: "https://example.com/iso-g1.txt" },
+				{ id: "iso-g2", url: "https://example.com/iso-g2.txt" },
+			],
+		});
+
+		// 1) Starting a single standalone file must not start siblings or groups
+		dm.start("iso-a");
+		await vi.waitFor(() => {
+			expect(dm.getStatus("iso-a")).toBe(DownloadStatus.DOWNLOADING);
+		});
+		expect(dm.getStatus("iso-b")).toBe(DownloadStatus.QUEUED);
+		expect(dm.getStatus("iso-g1")).toBe(DownloadStatus.QUEUED);
+		expect(dm.getStatus("iso-g2")).toBe(DownloadStatus.QUEUED);
+
+		// 2) Starting a single file inside a group must not start its sibling or standalone iso-b
+		dm.start("iso-g2");
+		await vi.waitFor(() => {
+			expect(dm.getStatus("iso-g2")).toBe(DownloadStatus.DOWNLOADING);
+		});
+		expect(dm.getStatus("iso-g1")).toBe(DownloadStatus.QUEUED);
+		expect(dm.getStatus("iso-b")).toBe(DownloadStatus.QUEUED);
+
+		// 3) Starting a group starts remaining queued files inside the group (respecting group concurrency) without starting iso-b
+		dm.start("iso-g");
+		await vi.waitFor(() => {
+			expect(dm.getStatus("iso-g")).toBe(DownloadStatus.DOWNLOADING);
+		});
+		expect(dm.getStatus("iso-b")).toBe(DownloadStatus.QUEUED);
+
+		releaseAll();
+		await vi.waitFor(() => {
+			expect(dm.getStatus("iso-a")).toBe(DownloadStatus.COMPLETED);
+			expect(dm.getStatus("iso-g2")).toBe(DownloadStatus.COMPLETED);
+		});
+		expect(dm.getStatus("iso-b")).toBe(DownloadStatus.QUEUED);
+
+		dm.start();
+		await vi.waitFor(() => {
+			expect(dm.getStatus()).toBe(DownloadStatus.COMPLETED);
+		});
+		expect(started.length).toBeGreaterThanOrEqual(4);
 	});
 
 	it("should declare engines.node >=22.18.0 and zero runtime dependencies (CA-11)", () => {
