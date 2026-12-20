@@ -1,13 +1,11 @@
 .*
 docs
-!docs/public/logo.svg
-!docs/CODE_OF_CONDUCT.md
-!docs/CONTRIBUTING.md
 src
 tests
 coverage
 tsconfig.*
-tsdown.config.ts
-rspress.config.ts
-vitest.config.ts
+*.config.ts
+biome.json
+vercel.json
+logo.png
 CHANGELOG.md
