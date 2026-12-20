@@ -1,7 +1,7 @@
 # Tarefas do Projeto
 
 > **Meta:** implementação das Specs 001 (fila unificada e controle granular), 002 (pausa/retomada persistente) e 003 (HLS/.m3u8) no `@heliomarpm/dl-stream`\
-> **Organização:** Prioridade simples | **Status:** em desenvolvimento | **Progresso:** 35/36 (97%) | **WIP:** 0/2 | **Atualizado em:** 2026-12-19
+> **Organização:** Prioridade simples | **Status:** em desenvolvimento | **Progresso:** 35/37 (94%) | **WIP:** 0/2 | **Atualizado em:** 2026-12-20
 
 ## Em progresso
 
@@ -23,7 +23,10 @@
 
 ### Média Prioridade
 
-(nenhuma)
+- [ ] **T-039 · P2 · Extrair coordenação de grupos e ciclo de vida (`start`/`pause`/`cancel`) de `DownloadManager.ts`**
+  - Origem: refactor | Dep.: nenhuma
+  - Ref: [DownloadManager.ts](../src/core/DownloadManager.ts)
+  - DoD: extrair helpers/coordenador interno para operações por alvo (`root`/`group`/`file`) reduzindo `DownloadManager.ts` sem alterar comportamento externo; `npm run typecheck`, `npm run build`, `npm test` (70/70) e `npx biome check src` verdes.
 
 ### Baixa Prioridade
 
