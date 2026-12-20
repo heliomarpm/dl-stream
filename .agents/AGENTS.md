@@ -14,7 +14,6 @@
 ## Restrições (o que não fazer)
 
 - Não alterar [publish.yml](../.github/workflows/publish.yml) para versões de Node incompatíveis com `tsdown` (`^22.18.0 || ^24.11.0 || >=26.0.0`).
-- Não exportar [QueueManager.ts](../src/core/QueueManager.ts) na API pública sem concluir sua implementação e cobertura de testes.
 - Não adicionar dependências de runtime sem justificativa clara; a biblioteca mantém footprint mínimo (`async` e `axios`).
 - Não documentar APIs divergentes sem sincronizar código e [README.md](../README.md).
 
