@@ -10,7 +10,7 @@ export default defineConfig({
 	test: {
 		globals: true,
 		environment: "node",
-		include: ["test/**/*.test.ts"],
+		include: ["tests/**/*.test.ts"],
 		coverage: {
 			provider: "v8",
 			reporter: ["text", "text-summary", "json-summary", "json", "lcov"],

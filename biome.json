@@ -15,7 +15,7 @@
   "files": {
     "maxSize": 10485760,
     "ignoreUnknown": false,
-    "includes": ["src/**/*", "test/**/*", "scripts/**/*", "tsdown.config.ts", "biome.json", "package.json", "tsconfig*.json"]
+    "includes": ["src/**/*", "tests/**/*", "scripts/**/*", "tsdown.config.ts", "biome.json", "package.json", "tsconfig*.json"]
   },
   "linter": {
     "enabled": true,

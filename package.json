@@ -48,7 +48,7 @@
     "format": "biome format --write",
     "test": "vitest --no-watch",
     "test:c": "vitest --no-watch --coverage",
-    "test:ex": "tsx test/example.ts",
+    "test:ex": "tsx tests/example.ts",
     "demo:cli": "tsx demo/demo-cli.ts",
     "demo:web": "tsx demo/demo-web/server.ts",
     "start": "tsx src/index.ts",
