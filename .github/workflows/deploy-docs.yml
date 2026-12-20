@@ -1,0 +1,84 @@
+name: Deploy Documentation
+
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+  workflow_run:
+    workflows: ["Semantic Release"]
+    branches: [main]
+    types: [completed]
+  push:
+    branches: [main]
+    paths:
+      - "docs/**"
+      - "rspress.config.ts"
+
+concurrency:
+  group: deploy-docs
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event_name == 'release' ||
+      github.event_name == 'push' ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: '>=22.18.0'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build docs (Rspress)
+        run: npm run docs
+
+      - name: Run tests with coverage
+        run: npm run test:c
+
+      - name: Generate Coverage Badge
+        run: |
+          COVERAGE=$(jq -r '.total.statements.pct' coverage/coverage-summary.json)
+          echo "{\"schemaVersion\":1,\"label\":\"coverage\",\"message\":\"${COVERAGE}%\",\"color\":\"green\"}" > coverage/coverage-badge.json
+          echo "✔️ Coverage: ${COVERAGE}%"
+
+      - name: Copy coverage report and badge to docs
+        run: |
+          mkdir -p doc_build/coverage
+          cp coverage/coverage-badge.json doc_build/coverage/
+          cp -r coverage/lcov-report/* doc_build/coverage/
+
+      - name: Show deployed files
+        run: ls -R doc_build
+
+      - name: Deploy to GitHub Pages
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: doc_build
+          keep_files: false
+          force_orphan: true
+
+      - name: Show Documentation URL
+        run: |
+          echo "📚 Documentation deployed to:"
+          echo "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"
+          echo "Custom domain? Check Settings > Pages"

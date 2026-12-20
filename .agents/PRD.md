@@ -1,43 +1,39 @@
-# PRD Retroativo: @heliomarpm/dl-stream
+# PRD: @heliomarpm/dl-stream
 
 > Atualizado em: 2026-12-19
 
 ## Problema e Proposta de Valor
-- Problema atendido: aplicações Node.js que precisam baixar múltiplos arquivos HTTP em lote exigem controle de concorrência, streaming direto para disco (evitando carregar arquivos inteiros em memória) e acompanhamento de progresso. `(inferido)`
-- Proposta de valor: API minimalista de fila de downloads com concorrência configurável, eventos de progresso/erro/conclusão e empacotamento moderno dual ESM + CJS. `(inferido)`
 
-## Personas e Usuários (inferido)
-- Desenvolvedores Node.js/TypeScript construindo CLIs, scripts de automação, instaladores ou jobs batch que realizam múltiplos downloads simultâneos.
+- **Problema atendido:** aplicações Node.js que precisam baixar múltiplos arquivos HTTP e streams HLS (`.m3u8` VOD) exigem controle de concorrência em 2 níveis, pausa/retomada persistente mesmo após reinício do computador, integridade de arquivo e baixo consumo de memória via streams.
+- **Proposta de valor:** biblioteca enxuta com **zero dependências de runtime**, API unificada e tipada em TypeScript, build dual ESM + CJS para Node.js `>=22.18.0`.
 
-## Funcionalidades Mapeadas
+## Personas e Usuários
 
-| ID | Funcionalidade | Status | Origem |
+- Desenvolvedores Node.js/TypeScript construindo CLIs, aplicativos desktop (Electron), scripts de automação ou workers batch que gerenciam downloads em fila.
+
+## Funcionalidades Implementadas
+
+| ID | Funcionalidade | Spec / Tarefa | Status |
 | :--- | :--- | :--- | :--- |
-| F-01 | Enfileiramento de itens e controle de concorrência (`enqueueItem`, `constructor(concurrency)`) | Implementada | [DownloadManager.ts](../src/core/DownloadManager.ts) |
-| F-02 | Controle de ciclo de vida (`start`, `pause`, `cancel`, `queueCount`, `queueStatus`) | Implementada | [DownloadManager.ts](../src/core/DownloadManager.ts) |
-| F-03 | Método explícito `resume()` | Divergente do README (ausente em `DownloadManager.ts`; `start()` retoma a fila) | [README.md](../README.md) |
-| F-04 | Download HTTP via stream com criação automática de diretório e extração de nome da URL | Implementada | [Controller.ts](../src/core/Controller.ts), [FileHelper.ts](../src/core/utils/FileHelper.ts) |
-| F-05 | Eventos `onProgress` (% e velocidade formatada em `B/s`–`GB/s`), `onError` e `onComplete` | Implementada | [DownloadManager.ts](../src/core/DownloadManager.ts), [SpeedFormatter.ts](../src/core/utils/SpeedFormatter.ts) |
-| F-06 | Configuração HTTP por item (`AxiosRequestConfig`) | Implementada | [DownloadItem.ts](../src/core/interfaces/DownloadItem.ts), [Controller.ts](../src/core/Controller.ts) |
-| F-07 | Logging opcional em console (`displayLog`) | Implementada | [ConsoleLog.ts](../src/core/utils/ConsoleLog.ts) |
-| F-08 | Meta-fila para múltiplos `DownloadManager` (`QueueManager`) | Parcial / não exportada | [QueueManager.ts](../src/core/QueueManager.ts) |
-| F-09 | Build dual ESM + CJS com declarações TypeScript (`.d.mts`/`.d.cts`) e `exports` | Implementada | [tsdown.config.ts](../tsdown.config.ts), [package.json](../package.json) |
+| F-01 | Fila unificada de 2 níveis (arquivos avulsos e grupos) com IDs estáveis | Spec `001` (`T-014`..`T-019`) | Implementada |
+| F-02 | Concorrência dinâmica em runtime na raiz e por grupo (`setConcurrency`) | Spec `001` | Implementada |
+| F-03 | Controle granular (`start`, `pause`, `resume`, `cancel`) com abort imediato | Spec `001` | Implementada |
+| F-04 | Status agregado `DownloadStatus.PARTIAL`, `summary` (`QueueSummary`) e `progress` (`AggregateProgress`) | Spec `001` v0.3.0, `T-030`, `T-037` | Implementada |
+| F-05 | Retry com backoff exponencial, `Content-Disposition` sanitizado e `conflictPolicy` | Spec `001` | Implementada |
+| F-06 | Persistência plugável (`StateStore` / `JsonFileStore` atômico), `.part`, HTTP `Range`/`If-Range` (`206`) e `restore()` | Spec `002` (`T-020`..`T-024`) | Implementada |
+| F-07 | Detecção HLS (`.m3u8` e `Content-Type`), `inspectHls()`, seleção de qualidade, retry por segmento, `AES-128` e remux `ffmpeg` opcional | Spec `003` (`T-025`..`T-029`), `T-031`, `T-032` | Implementada |
+| F-08 | `unsubscribe` em todos os eventos `on*` e métodos `retry()`, `remove()`, `clearCompleted()` | `T-033`, `T-034` | Implementada |
+| F-09 | Verificação de integridade (`sha256`/`sha512`/`md5`) e throttling (`TokenBucket` / `maxBytesPerSecond`) | `T-035`, `T-036` | Implementada |
+| F-10 | Build dual ESM + CJS, declarações TypeScript e docs Rspress/TypeDoc | `T-001`, `T-038` | Implementada |
 
-## Fora de Escopo Observado
-- Retry automático com backoff.
-- Retomada de download parcial via cabeçalho HTTP `Range`.
-- Cancelamento de requisições HTTP já iniciadas via `AbortSignal` gerenciado pela fila.
-- Verificação de integridade (checksum/hash).
-- Suporte a navegadores (depende de `node:fs` e `node:events`).
+## Fora de Escopo Atual
 
-## Métricas de Sucesso [A CONFIRMAR]
-- Nenhuma métrica de produto documentada no repositório.
-
-## Perguntas Abertas
-- [A CONFIRMAR] `QueueManager` será finalizado e exposto na API pública ou removido?
-- [A CONFIRMAR] `resume()` documentado no [README.md](../README.md) deve ser implementado como alias de `start()` ou removido da documentação?
-- [A CONFIRMAR] `cancel()` deve abortar streams HTTP em andamento via `AbortController`?
-- [A CONFIRMAR] `Controller.downloadFile` deve passar a aguardar `finish`/`close` do `WriteStream` antes de resolver?
+- Grupos aninhados dentro de outros grupos.
+- Live streams / DVR no HLS (playlists sem `#EXT-X-ENDLIST`).
+- DRM (`SAMPLE-AES`, Widevine, FairPlay, PlayReady).
+- Streams DASH (`.mpd`).
+- Download multi-conexão paralelo (múltiplos `Range` simultâneos para um único arquivo).
+- Suporte a navegadores (depende de `node:fs`, `node:crypto` e `node:child_process`).
 
 ## Notas da Equipe
 

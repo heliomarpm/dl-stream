@@ -1,13 +1,14 @@
 <div id="top" align="center" style="text-align:center;">
 <h1>
-  <br>📥Download Stream <a href="https://navto.me/heliomarpm" target="_blank"><img src="https://navto.me/assets/navigatetome-brand.png" width="32"/></a>
+  <img src="./docs/public/logo.svg" alt="Download Stream" width="128" />
+  <br>Download Stream <a href="https://navto.me/heliomarpm" target="_blank"><img src="https://navto.me/assets/navigatetome-brand.png" width="32" alt="navto.me"/></a>
 
   [![Test][url-test-badge]][url-test]
   [![Coverage][url-coverage-badge]][url-coverage-report]
-  [![DeepScan grade][url-deepscan-badge]][url-deepscan]
+  [![DeepScan][url-deepscan-badge]][url-deepscan]
   [![CodeFactor][url-codefactor-badge]][url-codefactor]
 
-  [![NPM version][url-npm-badge]][url-npm]
+  [![NPM Version][url-npm-badge]][url-npm]
   [![Downloads][url-downloads-badge]][url-downloads]
 
 </h1>
@@ -22,78 +23,188 @@
 </div>
 </div>
 
-## 📚 About
+## 📚 Overview
 
-The `DownloadManager` class is responsible for managing download tasks. It uses the `Helpers` class to handle file-related operations and the `async` library for task queuing and concurrency control.
+`@heliomarpm/dl-stream` is a lightweight Node.js library for queuing concurrent HTTP downloads via streams. It relies exclusively on native Node.js APIs (`fetch`, Web Streams, `node:stream/promises`, `node:crypto`, `AbortSignal`, and `node:fs`) and an internal `TaskQueue`, shipping **zero runtime dependencies** with dual ESM + CJS builds for Node.js `>=22.18.0`.
 
-## Example Usage
+## 🎬 Interactive Demo
 
-```javascript
-const downloadManager = new DownloadManager(3); // Create a new DownloadManager with a concurrency of 3
-downloadManager.enqueueItem({ url: 'https://example.com/file1', directory: './downloads', fileName: 'file1.txt' }); // Enqueue a download task
-downloadManager.enqueueItem({ url: 'https://example.com/file2', directory: './downloads', fileName: 'file2.txt' });
-downloadManager.start(); // Start the download tasks
-downloadManager.onProgress((progress) => {
-  console.log(`Download progress: ${progress.percentage}%`);
-});
-downloadManager.onComplete(() => {
-  console.log('All downloads completed');
-});
+Try the interactive web demo live at **[dl-stream.vercel.app](https://dl-stream.vercel.app)**, or run it locally with the real Node.js engine (`npm run demo:web` / `npm run demo:cli`).
+
+[![DL-Stream Web Demo](./docs/public/demo-web.gif)](https://dl-stream.vercel.app)
+
+## ⚡ Installation
+
+```bash
+npm install @heliomarpm/dl-stream
 ```
 
-## Code Analysis
+## ☕ Example Usage
+
+```ts
+import DownloadManager from "@heliomarpm/dl-stream";
+
+const downloadManager = new DownloadManager({
+  concurrency: 3, // max 3 concurrent root entries (files or groups)
+  retry: { maxAttempts: 3, baseDelayMs: 500 },
+  conflictPolicy: "rename",
+});
+
+const fileId = downloadManager.addFile({
+  url: "https://example.com/file1.zip",
+  directory: "./downloads",
+  fileName: "file1.zip",
+});
+
+const groupId = downloadManager.addGroup({
+  name: "assets",
+  concurrency: 2,
+  directory: "./downloads/assets",
+  files: [
+    {
+      url: "https://example.com/file2.zip",
+      options: {
+        timeout: 10000,
+        headers: { Authorization: "Bearer <token>" },
+      },
+    },
+  ],
+});
+
+downloadManager.addFileToGroup(groupId, { url: "https://example.com/file3.zip" });
+
+downloadManager.onProgress((progress) => {
+  console.log(`[${progress.fileId}] ${progress.fileName}: ${progress.percentage.toFixed(1)}% (${progress.speed.value} ${progress.speed.unit})`);
+});
+
+downloadManager.onRetry((event) => {
+  console.warn(`Retrying ${event.fileId} (attempt ${event.attempt}/${event.maxAttempts} in ${event.delayMs}ms)`);
+});
+
+downloadManager.onError((event) => {
+  console.error(`Failed to download ${event.fileId}:`, event.error.message);
+});
+
+downloadManager.onComplete(() => {
+  console.log("All downloads completed");
+});
+
+downloadManager.start();
+downloadManager.pause(fileId);
+downloadManager.resume(fileId);
+```
+
+### Persistent Resume (`JsonFileStore` + `restore()`)
+
+```ts
+import DownloadManager, { JsonFileStore } from "@heliomarpm/dl-stream";
+
+const store = new JsonFileStore("./.dl-state.json");
+const dm = new DownloadManager({
+  concurrency: 2,
+  persistence: {
+    store,
+    flushIntervalMs: 1000,
+    onResumeUnsupported: "restart", // or "fail"
+    persistHeaders: false, // omits Authorization, Cookie, Proxy-Authorization
+  },
+});
+
+// After process or computer restart:
+const result = await dm.restore();
+console.log(`Restored ${result.restoredFiles} files (${result.reconciledFiles} reconciled from disk)`);
+
+dm.resume();
+// Later, before exiting:
+await dm.close();
+```
+
+### HLS (`.m3u8`) & Quality Selection
+
+```ts
+import DownloadManager, { inspectHls } from "@heliomarpm/dl-stream";
+
+const info = await inspectHls("https://cdn.example.com/master.m3u8");
+console.log(info.variants, info.audioTracks);
+
+const dm = new DownloadManager({ concurrency: 1 });
+dm.addFile({
+  url: "https://cdn.example.com/master.m3u8",
+  directory: "./downloads",
+  fileName: "video.m3u8",
+  hls: {
+    quality: { height: 1080 }, // "highest" | "lowest" | { height?, maxBandwidth? } | fn
+    audioLanguage: "pt",
+    segmentConcurrency: 4,
+    remux: "auto", // "auto" | "never" | "always" (uses optional ffmpeg with -c copy)
+    demuxedWithoutFfmpeg: "fail", // "fail" | "separate"
+  },
+});
+
+dm.start();
+```
+
+## 📑 API
 
 ### Main functionalities
 
-- Manages download tasks, including starting, pausing, resuming, and canceling tasks.
-- Uses the `Helpers` class to handle file-related operations.
-- Uses the `async` library for task queuing and concurrency control.
-- Emits events for progress and completion of downloads.
-___
+- Unified 2-level queue (`DownloadManager`) managing standalone files and groups with stable IDs (`crypto.randomUUID()` or caller-provided).
+- Dynamic concurrency control at both root level and per-group via `setConcurrency(n, groupId?)`.
+- Granular lifecycle control (`start`, `pause`, `resume`, `cancel`) globally, per group, or per file, with immediate stream abort via `AbortController`.
+- Persistent resume across restarts via pluggable `StateStore` / atomic `JsonFileStore`, `.part` files, and HTTP `Range`/`If-Range` (`206 Partial Content`).
+- Native VOD HLS (`.m3u8`) parser, `inspectHls()`, quality selection, concurrent resumable segment queue, `AES-128` decryption (`node:crypto`), and optional `ffmpeg` remux (`spawn` without shell, `-c copy`).
+- Automatic retry with exponential backoff (`retry` event), `Content-Disposition` filename resolution/sanitization, `conflictPolicy` (`overwrite | rename | skip`), `DownloadStatus.PARTIAL`, and `QueueSummary`.
+- Optional file integrity check (`checksum: { algorithm: "sha256" | "sha512" | "md5", value }`) and bandwidth throttling (`maxBytesPerSecond`) globally or per file.
+- Streams HTTP responses directly to disk using native `fetch`, `Readable.fromWeb`, and `node:stream/promises` `pipeline`.
+- Emits typed events: `progress`, `statusChange`, `retry`, `warning`, `error`, and `complete`.
 
-### Methods
+### Methods (`DownloadManager`)
 
-- `constructor(concurrency: number = 1, displayLog: boolean = false)`: Initializes a new instance of the `DownloadManager` class with the specified concurrency and display log settings.
-- `start()`: Starts the download tasks.
-- `pause()`: Pauses the download tasks.
-- `resume()`: Resumes the download tasks.
-- `cancel()`: Cancels the download tasks.
-- `enqueueItem(item: DownloadItem)`: Enqueues a download task.
-- `onProgress(callback: (progress: DownloadProgress) => void)`: Registers a callback function to be called when a progress event is emitted.
-- `onError(callback: (error: Error, task: DownloadItem) => void)`: Registers a callback function to be called when an error event is emitted.
-- `onComplete(callback: () => void)`: Registers a callback function to be called when a complete event is emitted.
-- `queueCount()`: Returns the number of tasks in the task queue.
-- `queueStatus()`: Returns the current status of the download stream.
+- `constructor(options?: DownloadManagerOptions)`: Initializes a unified `DownloadManager`.
+- `addFile(input: DownloadFileInput): string`: Adds a standalone file to the root queue and returns its ID.
+- `addGroup(input?: DownloadGroupInput): string`: Adds a group to the root queue and returns its ID.
+- `addFileToGroup(groupId: string, input: DownloadFileInput): string`: Adds a file to an existing group.
+- `setConcurrency(concurrency: number, groupId?: string): void`: Updates root or group concurrency dynamically.
+- `start(targetId?: string)` / `resume(targetId?: string)`: Starts or resumes globally, for a group, or for a single file.
+- `pause(targetId?: string)`: Pauses globally, a group, or a single file, aborting active streams immediately.
+- `cancel(targetId?: string)`: Cancels globally, a group, or a single file, aborting active streams and clearing pending items / `.part` / HLS temp directories.
+- `restore(): Promise<RestoreResult>`: Restores persisted groups and files from `StateStore`, reconciling `.part` sizes from disk.
+- `flush(): Promise<void>`: Forces immediate persistence of pending state changes.
+- `close(): Promise<void>`: Pauses active streams, clears debounce timers, and flushes state.
+- `retry(targetId?: string): void`: Re-enqueues failed downloads globally, for a group, or for a single file keeping the same IDs.
+- `remove(targetId: string): void`: Removes a file or group from memory (canceling it first if non-terminal).
+- `clearCompleted(): number`: Removes completed files and empty completed groups, returning the removed count.
+- `getStatus(targetId?: string): DownloadStatus`: Returns the status of the root queue, a group, or a file.
+- `getSnapshot(): QueueSnapshot`: Returns an immutable snapshot of the queue state including `summary` (`QueueSummary`) and aggregated `progress` (`AggregateProgress`).
+- `onProgress`, `onStatusChange`, `onRetry`, `onWarning`, `onError`, `onComplete`: Event subscription methods, each returning an `unsubscribe` callback `() => void`.
 
-___
+### Exports
 
-### Fields
-
-- `queue`: An instance of the `async.QueueObject` class from the `async` library, used for task queuing and concurrency control.
-- `status`: The current status of the download tasks.
-- `helper`: An instance of the `Helpers` class, used for file-related operations.
-- `_displayLog`: A boolean flag indicating whether to display log messages.
+- Default & Named: `DownloadManager`
+- Classes: `DownloadError`, `TaskQueue`, `TokenBucket`, `JsonFileStore`, `HlsController`, `HlsDecryptor`
+- Functions & Helpers: `inspectHls`, `isHlsUrl`, `isHlsContentType`, `HlsParser`, `FfmpegRemuxer`, `sanitizePersistedOptions`, `verifyFileChecksum`, `createThrottleStream`, `FileHelper`, `SpeedFormatter`, `ConsoleLog`
+- Enum: `DownloadStatus` (`queued`, `downloading`, `paused`, `completed`, `partial`, `failed`, `canceled`)
+- Types: `AggregateProgress`, `ChecksumAlgorithm`, `ChecksumOptions`, `ConflictPolicy`, `DownloadErrorCode`, `DownloadFileInput`, `DownloadGroupInput`, `DownloadItem`, `DownloadManagerOptions`, `DownloadProgress`, `DownloadRequestOptions`, `ErrorEvent`, `FileSnapshot`, `GroupSnapshot`, `HlsAudioTrack`, `HlsByteRange`, `HlsInspectionResult`, `HlsKeyInfo`, `HlsMapInfo`, `HlsMasterPlaylist`, `HlsMediaPlaylist`, `HlsOptions`, `HlsPersistedMetadata`, `HlsQualitySelector`, `HlsSegment`, `HlsVariant`, `PersistedFileEntry`, `PersistedGroupEntry`, `PersistedQueueState`, `PersistenceOptions`, `QueueSnapshot`, `QueueSummary`, `RestoreResult`, `ResumeUnsupportedPolicy`, `RetryEvent`, `RetryOptions`, `StateStore`, `StatusChangeEvent`, `WarningEvent`
 
 ## 📦 Project Scripts
 
-- `npm run check` — runs formatter, linter and import sorting to the requested files
-- `npm run format` — run the formatter on a set of files
-- `npm run lint` — run various checks on a set of files
-- `npm run test` — run unit tests
-- `npm run test:c` — run unit tests with coverage
-- `npm run docs:dev` — run documentation locally
-- `npm run commit` — run conventional commits check
-- `npm run release:test` — dry run semantic release
-- `npm run build` — build library
+All scripts are defined in [`package.json`](./package.json):
+
+- `npm run check` — runs Biome formatter, linter, and import sorting
+- `npm run format` — formats files with Biome
+- `npm run lint` — lints files with Biome
+- `npm run typecheck` — runs TypeScript type checking (`tsc --noEmit`)
+- `npm run test` — runs unit tests with Vitest
+- `npm run test:c` — runs unit tests with coverage (`v8`)
+- `npm run build` — builds dual ESM/CJS output and `.d.*` declarations with `tsdown`
+- `npm run build:dev` — builds in watch mode with sourcemaps
+- `npm run docs` — builds documentation with Rspress
+- `npm run docs:dev` — starts the local Rspress documentation server
+- `npm run docs:preview` — previews the built documentation site
 
 ## 📦 Dependencies
 
-- [![async](https://img.shields.io/github/package-json/dependency-version/heliomarpm/dl-stream/async)](https://caolan.github.io/async/v3/): Async is a utility module which provides straight-forward, powerful functions for working with asynchronous JavaScript.
-- [![axios](https://img.shields.io/github/package-json/dependency-version/heliomarpm/dl-stream/axios)](https://axios-http.com/): Promise based HTTP client for the browser and node.js
-
-✅ Zero runtime dependencies | Lightweight & secure  
-🔄 All devDependencies are pinned to exact versions
-
+✅ Zero runtime dependencies | Lightweight & secure
 
 ## 🤝 Contributions and Support
 
@@ -101,12 +212,12 @@ There are several ways to contribute:
 
 - ⭐ Star the repository
 - 🐞 Report bugs
-- 💡 Suggest features or new stacks
+- 💡 Suggest features or improvements
 - 🧾 Improve the documentation
 - 📢 Share the project
 
 To propose an improvement or contribution, please check the [Contribution Guide](./docs/CONTRIBUTING.md).\
-If you need help or have encountered an issue, please refer to the [Support](./docs/SUPPORT.md) page or open an [Issue](https://github.com/heliomarpm/dl-stream/issues). Please also read the [Code of Conduct](./docs/CODE_OF_CONDUCT.md).
+If you need help or encountered an issue, please open an [Issue](https://github.com/heliomarpm/dl-stream/issues). Please also read the [Code of Conduct](./docs/CODE_OF_CONDUCT.md).
 
 Thanks to everyone who has already contributed:
 
@@ -134,9 +245,20 @@ Distributed under the [MIT](./LICENSE) license © [Heliomar P. Marques](https://
 Feel free to use, customize, and extend these capabilities within your own development environments.
 
 ----
+
+<!-- Sponsor badges -->
+[url-github-sponsors]: https://github.com/sponsors/heliomarpm
 [url-github-sponsors-badge]: https://img.shields.io/badge/GitHub%20-Sponsor-1C1E26?style=for-the-badge&labelColor=1C1E26&color=db61a2
-[url-test]: https://github.com/heliomarpm/dl-stream/actions/workflows/0.test.yml
-[url-test-badge]: https://github.com/heliomarpm/dl-stream/actions/workflows/0.test.yml/badge.svg
+[url-kofi]: https://ko-fi.com/heliomarpm
+[url-kofi-badge]: https://img.shields.io/badge/kofi-1C1E26?style=for-the-badge&labelColor=1C1E26&color=ff5f5f
+[url-liberapay]: https://liberapay.com/heliomarpm
+[url-liberapay-badge]: https://img.shields.io/badge/liberapay-1C1E26?style=for-the-badge&labelColor=1C1E26&color=f6c915
+[url-paypal]: https://bit.ly/paypal-sponsor-heliomarpm
+[url-paypal-badge]: https://img.shields.io/badge/donate%20on-paypal-1C1E26?style=for-the-badge&labelColor=1C1E26&color=0475fe
+
+<!-- GitHub Actions badges -->
+[url-test]: https://github.com/heliomarpm/dl-stream/actions/workflows/ci-quality.yml
+[url-test-badge]: https://github.com/heliomarpm/dl-stream/actions/workflows/ci-quality.yml/badge.svg
 [url-coverage-badge]: https://img.shields.io/endpoint?url=https://heliomarpm.github.io/dl-stream/coverage/coverage-badge.json
 [url-coverage-report]: https://heliomarpm.github.io/dl-stream/coverage
 [url-codeql]: https://github.com/heliomarpm/dl-stream/actions/workflows/codeql.yml/badge.svg 

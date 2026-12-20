@@ -1,0 +1,23 @@
+name: Auto PR
+
+on:
+  workflow_run:
+    workflows: ["Quality"]
+    branches: ["develop", "feature/**", "hotfix/**", "release-*"]
+    types: [completed]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  pr:
+    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' }}
+    uses: heliomarpm/reusable-workflows/.github/workflows/cd-pull-request.yml@main
+    with:
+      strategy: develop       # Opções: trunk | develop | gitflow
+      skip-quality-gate: true # Opcional: ignore testes e validação de cobertura
+      coverage-min: 80
+      coverage-mode: block    # 'block' falha a PR se cobertura < 80%. 'info' apenas alerta.
+    secrets:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

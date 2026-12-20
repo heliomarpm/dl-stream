@@ -5,6 +5,8 @@ coverage
 .qodo
 downloads
 output_tests
+doc_build
+docs/api
 
 
 #Ignore vscode AI rules

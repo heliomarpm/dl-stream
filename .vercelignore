@@ -1,0 +1,8 @@
+.git
+.github
+.agents
+.vscode
+tests
+docs/
+!docs/CODE_OF_CONDUCT.md
+!docs/CONTRIBUTING.md

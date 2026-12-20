@@ -1,20 +1,38 @@
-## Summary of the Pull Request
-Thanks for contributing!
+## 📋 Description
 
-Please be sure you are following the guidelines at 
-https://github.com/heliomarpm/dl-stream/blob/master/docs/CONTRIBUTING.md
+Please refer to the [contributing guide](docs/CONTRIBUTING.md). \
+Briefly describe what this Pull Request does (e.g., fixes, new features, improvements).
 
-**What is this about:**
+## ✅ Type of Change
 
-**What is included in the PR:** 
+- [ ] 🐛 Bug fix (`fix`)
+- [ ] ✨ New feature (`feat`)
+- [ ] ⚠️ Breaking change (incompatible change)
+- [ ] ♻️ Refactoring or code cleanup (`refactor`)
+- [ ] 📝 Documentation update (`docs`)
+- [ ] ⚡ Performance optimization (`perf`)
+- [ ] 🧪 Tests (`test`)
+- [ ] 📦 Build, CI, or dependencies (`build`, `ci`, `chore`)
+- [ ] 🔧 Other (describe below)
 
-**How does someone test / validate:** 
+## 🧪 How to test
 
-## Quality ChecklistV
+Describe the steps to validate this change.
+_If applicable, include terminal commands or code examples._
 
-- [ ] **Linked issue:** #xxx
-- [ ] **Tests:** Added/updated and all pass
-- [ ] **Localization:** All end user facing strings can be localized
-- [ ] **Docs:** Added/ updated
-<!-- - [ ] **Communication:** I've discussed this with core contributors in the issue.  -->
-<!-- - [ ] **Installer:** Added/updated and all pass -->
+## 🔗 Related Issues
+
+Link any related issues (e.g., `Closes #42`, `Fixes #99`).
+
+## 🚨 Checklist
+
+- [ ] Code style, lint, and formatting passed without errors (`npm run check` / `npm run lint`)
+- [ ] Type checking passed without errors (`npm run typecheck`)
+- [ ] Build completed successfully (`npm run build`)
+- [ ] Tests have been added or updated and the test suite passes (`npm test`)
+- [ ] Documentation has been updated (if necessary)
+- [ ] No secrets, credentials, or unintended build artifacts are included
+
+---
+
+Thank you for your contribution! 💪🚀

@@ -6,9 +6,16 @@
   "main": "./dist/index.cjs",
   "module": "./dist/index.mjs",
   "types": "./dist/index.d.cts",
-  "engines": {
-    "node": ">=20.0.0"
+  "exports": {
+    ".": {
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.cjs"
+    },
+    "./package.json": "./package.json"
   },
+  "files": [
+    "dist/**/*"
+  ],
   "author": {
     "name": "Heliomar P. Marques",
     "email": "heliomarpm@proton.me",
@@ -32,47 +39,40 @@
   "publishConfig": {
     "heliomarpm:registry": "https://npm.pkg.github.com"
   },
-  "files": [
-    "dist/**/*"
-  ],
+  "engines": {
+    "node": ">=22.18.0"
+  },
   "scripts": {
     "check": "biome check --write",
     "lint": "biome lint --write",
     "format": "biome format --write",
     "test": "vitest --no-watch",
     "test:c": "vitest --no-watch --coverage",
-    "test:ex": "tsx test/example.ts",
+    "test:ex": "tsx tests/example.ts",
+    "demo:cli": "tsx demo/demo-cli.ts",
+    "demo:web": "tsx demo/demo-web/server.ts",
     "start": "tsx src/index.ts",
     "prebuild": "rimraf dist",
     "build:dev": "tsdown --sourcemap --watch",
     "build": "tsdown",
     "typecheck": "tsc --noEmit",
-    "predocs": "typedoc",
-    "docs": "vitepress build .docs",
-    "docs:dev": "npm run predocs && vitepress dev .docs",
-    "clean": "rm -rf node_modules coverage dist .docs/.vitepress/cache .docs/.vitepress/dist .docs/app",
+    "docs": "rspress build",
+    "docs:dev": "rspress dev",
+    "docs:preview": "rspress preview",
+    "clean": "rm -rf node_modules coverage dist doc_build docs/api",
     "postclean": "npm cache clean --force"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.11",
-    "@types/async": "^3.2.26",
+    "@rspress/core": "^2.2.0",
+    "@rspress/plugin-typedoc": "^2.2.0",
     "@types/node": "^26.6.12",
+    "@vitest/coverage-v8": "^5.1.2",
     "rimraf": "^6.1.5",
     "tsdown": "^0.23.11",
     "tsx": "^4.23.16",
     "typedoc": "^0.28.20",
-    "typedoc-vitepress-theme": "^1.1.4",
-    "vitepress": "^1.6.4",
+    "typescript": "^6.0.3",
     "vitest": "^5.1.2"
-  },
-  "dependencies": {
-    "async": "^3.2.6"
-  },
-  "exports": {
-    ".": {
-      "import": "./dist/index.mjs",
-      "require": "./dist/index.cjs"
-    },
-    "./package.json": "./package.json"
   }
 }

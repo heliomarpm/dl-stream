@@ -1,6 +1,20 @@
-import type DownloadItem from "./DownloadItem";
-import type { DownloadRequestOptions } from "./DownloadItem";
-import type DownloadProgress from "./DownloadProgress";
-import type QueueItem from "./QueueItem";
-
-export type { DownloadItem, DownloadProgress, DownloadRequestOptions, QueueItem };
+export type {
+	AggregateProgress,
+	ChecksumAlgorithm,
+	ChecksumOptions,
+	DownloadFileInput,
+	DownloadGroupInput,
+	DownloadItem,
+	DownloadManagerOptions,
+	DownloadRequestOptions,
+	ErrorEvent,
+	FileSnapshot,
+	GroupSnapshot,
+	QueueSnapshot,
+	QueueSummary,
+	RetryEvent,
+	RetryOptions,
+	StatusChangeEvent,
+	WarningEvent,
+} from "./DownloadItem";
+export type { default as DownloadProgress } from "./DownloadProgress";
