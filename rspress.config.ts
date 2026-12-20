@@ -8,8 +8,8 @@ const communitySidebar = [
 		items: [
 			{ text: "Contributing Guide", link: "/CONTRIBUTING" },
 			{ text: "Code of Conduct", link: "/CODE_OF_CONDUCT" },
-			// { text: "Coverage", link: "/COVERAGE" },
-			{ text: "License", link: "/LICENSE" },
+			{ text: "Coverage", link: "/coverage" },
+			{ text: "License", link: "/license" },
 		],
 	},
 ];
@@ -36,8 +36,8 @@ export default defineConfig({
 				items: [
 					{ text: "Contributing Guide", link: "/CONTRIBUTING" },
 					{ text: "Code of Conduct", link: "/CODE_OF_CONDUCT" },
-					// { text: "Coverage", link: "/COVERAGE" },
-					{ text: "License", link: "/LICENSE" },
+					{ text: "Coverage", link: "/coverage" },
+					{ text: "License", link: "/license" },
 				],
 			},
 			{
@@ -52,7 +52,8 @@ export default defineConfig({
 		sidebar: {
 			"/CONTRIBUTING": communitySidebar,
 			"/CODE_OF_CONDUCT": communitySidebar,
-			"/LICENSE": communitySidebar,
+			"/coverage": communitySidebar,
+			"/license": communitySidebar,
 		},
 		socialLinks: [
 			{

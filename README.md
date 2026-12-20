@@ -4,6 +4,7 @@
   <br>Download Stream <a href="https://navto.me/heliomarpm" target="_blank"><img src="https://navto.me/assets/navigatetome-brand.png" width="32" alt="navto.me"/></a>
 
   [![Test][url-test-badge]][url-test]
+  [![Coverage][url-coverage-badge]][url-coverage-report]
   [![CodeFactor][url-codefactor-badge]][url-codefactor]
   [![DeepScan][url-deepscan-badge]][url-deepscan]
 
