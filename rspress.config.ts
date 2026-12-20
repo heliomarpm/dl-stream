@@ -43,6 +43,7 @@ export default defineConfig({
 			{
 				text: "Links",
 				items: [
+					{ text: "Live Demo", link: "https://dl-stream.vercel.app" },
 					{ text: "npm", link: "https://www.npmjs.com/package/@heliomarpm/dl-stream" },
 					{ text: "Releases", link: "https://github.com/heliomarpm/dl-stream/releases" },
 				],

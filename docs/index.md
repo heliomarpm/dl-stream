@@ -2,7 +2,7 @@
 pageType: home
 
 hero:
-  name: "@heliomarpm/dl-stream"
+  name: "DL-Stream"
   text: Queued HTTP Stream Downloads
   tagline: Lightweight Node.js library with concurrency control, native fetch streams, and zero runtime dependencies.
   image:
@@ -15,6 +15,9 @@ hero:
     - theme: alt
       text: API Reference
       link: /api/
+    - theme: alt
+      text: Live Demo
+      link: https://dl-stream.vercel.app
 
 features:
   - title: Zero Runtime Dependencies

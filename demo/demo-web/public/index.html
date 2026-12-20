@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>DL-Stream — Demo Web Interativa</title>
+    <link rel="icon" type="image/svg+xml" href="./logo.svg" />
+    <meta
+      name="description"
+      content="Demonstração interativa da fila unificada de downloads @heliomarpm/dl-stream com concorrência, retomada persistente, retries e suporte HLS AES-128."
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-title">
+            <img class="brand-logo" src="./logo.svg" alt="DL-Stream" width="36" height="36" />
+            <span class="pkg-name">DL-Stream</span>
+            <span class="version-badge">v0.2.0</span>
+          </div>
+          <p class="subtitle">Fila unificada com concorrência em 2 níveis, persistência resumível, retry e HLS AES-128.</p>
+          <div class="install-bar">
+            <code id="install-cmd" class="mono">npm i @heliomarpm/dl-stream</code>
+            <button id="btn-copy-install" class="btn btn-sm" type="button">Copiar</button>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <span id="engine-badge" class="engine-badge">Detectando motor...</span>
+          <a class="link-btn" href="https://www.npmjs.com/package/@heliomarpm/dl-stream"
+			target="_blank" rel="noopener noreferrer">
+            NPM Js
+          </a>
+          <a class="link-btn" href="https://github.com/heliomarpm/dl-stream"
+		  	target="_blank" rel="noopener noreferrer">
+            GitHub
+          </a>
+        </div>
+      </header>
+
+      <section class="panel control-bar" aria-label="Controles globais">
+        <div class="button-row">
+          <button id="btn-start" class="btn btn-primary" type="button">Iniciar / Retomar</button>
+          <button id="btn-pause" class="btn" type="button">Pausar Tudo</button>
+          <button id="btn-cancel" class="btn btn-danger" type="button">Cancelar Tudo</button>
+          <button id="btn-retry" class="btn" type="button">Retry Falhas</button>
+          <button id="btn-restart" class="btn btn-accent" type="button">Simular Restart (Restore)</button>
+          <button id="btn-reset" class="btn btn-ghost" type="button">Resetar Fila</button>
+        </div>
+        <div class="config-row">
+          <label class="control-field">
+            <span>Concorrência Global</span>
+            <select id="cfg-concurrency">
+              <option value="1">1</option>
+              <option value="2" selected>2</option>
+              <option value="3">3</option>
+              <option value="4">4</option>
+            </select>
+          </label>
+          <label class="control-field">
+            <span>Concorrência do Grupo</span>
+            <select id="cfg-group-concurrency">
+              <option value="1">1</option>
+              <option value="2" selected>2</option>
+              <option value="3">3</option>
+            </select>
+          </label>
+          <label class="control-field">
+            <span>Qualidade HLS</span>
+            <select id="cfg-hls-quality">
+              <option value="1080" selected>1080p</option>
+              <option value="480">480p</option>
+            </select>
+          </label>
+          <label class="checkbox-field">
+            <input id="chk-simulate-404" type="checkbox" checked />
+            <span>Simular 404 em <code>missing.bin</code></span>
+          </label>
+        </div>
+      </section>
+
+      <section class="kpi-grid" aria-label="Indicadores da fila">
+        <article class="panel kpi-card">
+          <span class="kpi-label">Status Raiz</span>
+          <div id="kpi-root-status" class="status-pill status-queued">QUEUED</div>
+        </article>
+        <article class="panel kpi-card">
+          <div class="kpi-head">
+            <span class="kpi-label">Progresso Global</span>
+            <span id="kpi-progress-pct" class="mono kpi-strong">0.0%</span>
+          </div>
+          <div class="progress-track">
+            <div id="kpi-progress-bar" class="progress-fill" style="width: 0%"></div>
+          </div>
+          <span id="kpi-bytes" class="mono kpi-meta">0 B / 0 B</span>
+        </article>
+        <article class="panel kpi-card">
+          <span class="kpi-label">Resumo</span>
+          <div id="kpi-summary-main" class="mono kpi-strong">0 / 0 concluídos</div>
+          <span id="kpi-summary-detail" class="mono kpi-meta">0 baixando · 0 pausados · 0 falhas</span>
+        </article>
+        <article class="panel kpi-card">
+          <span class="kpi-label">Persistência</span>
+          <div id="kpi-store-name" class="mono kpi-strong">JsonFileStore</div>
+          <span id="kpi-restore-info" class="mono kpi-meta">0 restores executados</span>
+        </article>
+      </section>
+
+      <main class="main-grid">
+        <section class="queue-column" aria-label="Fila de downloads">
+          <div class="panel section-block">
+            <div class="section-header">
+              <h2>Arquivos Avulsos</h2>
+              <span class="muted mono">Raiz da fila</span>
+            </div>
+            <div id="standalone-list" class="item-list"></div>
+          </div>
+
+          <div class="panel section-block">
+            <div class="section-header">
+              <div>
+                <h2>Grupo <code class="inline-code">assets</code></h2>
+                <span id="group-meta" class="muted mono">Concorrência interna: 2 · status: queued</span>
+              </div>
+              <div class="mini-actions">
+                <button class="btn btn-sm" type="button" data-action="resume" data-target="assets">Retomar Grupo</button>
+                <button class="btn btn-sm" type="button" data-action="pause" data-target="assets">Pausar Grupo</button>
+                <button class="btn btn-sm btn-danger" type="button" data-action="cancel" data-target="assets">Cancelar</button>
+              </div>
+            </div>
+            <div id="group-list" class="item-list"></div>
+          </div>
+        </section>
+
+        <aside class="panel inspector-column" aria-label="Inspetor">
+          <div class="tabs" role="tablist">
+            <button class="tab-btn active" type="button" role="tab" data-tab="events" aria-selected="true">Eventos</button>
+            <button class="tab-btn" type="button" role="tab" data-tab="snapshot" aria-selected="false">Snapshot JSON</button>
+            <button class="tab-btn" type="button" role="tab" data-tab="code" aria-selected="false">Código TS</button>
+          </div>
+
+          <div id="tab-events" class="tab-panel active">
+            <div id="log-feed" class="log-feed"></div>
+          </div>
+
+          <div id="tab-snapshot" class="tab-panel">
+            <div class="code-toolbar">
+              <span class="muted mono">dm.getSnapshot()</span>
+              <button id="btn-copy-snapshot" class="btn btn-sm" type="button">Copiar JSON</button>
+            </div>
+            <pre id="snapshot-json" class="code-box mono"></pre>
+          </div>
+
+          <div id="tab-code" class="tab-panel">
+            <div class="code-toolbar">
+              <span class="muted mono">Exemplo com a configuração atual</span>
+              <button id="btn-copy-code" class="btn btn-sm" type="button">Copiar TS</button>
+            </div>
+            <pre id="code-snippet" class="code-box mono"></pre>
+          </div>
+        </aside>
+      </main>
+
+      <footer class="footer">
+        <div class="footer-brand">
+          <img class="footer-logo" src="./logo.svg" alt="DL-Stream" width="20" height="20" />
+          <span>DL-Stream © 2023 - Heliomar P. Marques</span>
+        </div>
+        <nav class="footer-links" aria-label="Links do projeto">
+          <a class="footer-link" href="https://github.com/heliomarpm/dl-stream" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <span class="footer-sep" aria-hidden="true">•</span>
+          <a class="footer-link" href="https://www.npmjs.com/package/@heliomarpm/dl-stream" target="_blank" rel="noopener noreferrer">NPM JS</a>
+          <span class="footer-sep" aria-hidden="true">•</span>
+          <a class="footer-link" href="https://github.com/heliomarpm/dl-stream/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">Licença MIT</a>
+        </nav>
+      </footer>
+    </div>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

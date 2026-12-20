@@ -27,6 +27,12 @@
 
 `@heliomarpm/dl-stream` is a lightweight Node.js library for queuing concurrent HTTP downloads via streams. It relies exclusively on native Node.js APIs (`fetch`, Web Streams, `node:stream/promises`, `node:crypto`, `AbortSignal`, and `node:fs`) and an internal `TaskQueue`, shipping **zero runtime dependencies** with dual ESM + CJS builds for Node.js `>=22.18.0`.
 
+## 🎬 Interactive Demo
+
+Try the interactive web demo live at **[dl-stream.vercel.app](https://dl-stream.vercel.app)**, or run it locally with the real Node.js engine (`npm run demo:web` / `npm run demo:cli`).
+
+[![DL-Stream Web Demo](./docs/public/demo-web.gif)](https://dl-stream.vercel.app)
+
 ## ⚡ Installation
 
 ```bash
