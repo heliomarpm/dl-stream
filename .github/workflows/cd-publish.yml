@@ -1,27 +1,34 @@
 name: Publish
+
 on:
+  release:
+    types: [published]
   push:
-    tags: ["*"]
-    paths:
-      - 'package.json'
+    tags: ["v*"]
+
+concurrency:
+  group: publish-package
+  cancel-in-progress: false
 
 jobs:
   publish:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
       packages: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       # PUBLICANDO EM NPM
       - name: Setup Node NPM
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: '>=22.18.0'
           registry-url: https://registry.npmjs.org/
           scope: "@heliomarpm"
+          cache: 'npm'
 
       - name: Install Dependencies
         run: npm ci
@@ -36,23 +43,15 @@ jobs:
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
-
       # PUBLICANDO EM GITHUB PACKAGE
       - name: Setup Node GPR
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: '>=22.18.0'
           registry-url: https://npm.pkg.github.com/
           scope: "@heliomarpm"
-
-      - name: Install Dependencies
-        run: npm ci
-
-      - name: Build
-        run: npm run build
 
       - name: Publish GPR
         run: npm publish
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
