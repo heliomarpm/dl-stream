@@ -1,0 +1,11 @@
+"use strict";(self.rspackChunk_heliomarpm_dl_stream=self.rspackChunk_heliomarpm_dl_stream||[]).push([["tp"],{Xz(e,r,s){s.N(r);var t=s.r("X1"),n=s.r("l4");function o(e){let r={a:"a",blockquote:"blockquote",code:"code",h1:"h1",h2:"h2",h3:"h3",hr:"hr",p:"p",strong:"strong",...n.R(),...e.components};return(0,t.jsxs)(t.Fragment,{children:[(0,t.jsxs)(r.h1,{id:"interface-downloaderroroptions",children:[(0,t.jsx)(r.a,{className:"rp-header-anchor","aria-hidden":"true",tabIndex:"-1",href:"#interface-downloaderroroptions",children:"#"}),"Interface: DownloadErrorOptions"]}),`
+`,(0,t.jsxs)(r.h2,{id:"properties",children:[(0,t.jsx)(r.a,{className:"rp-header-anchor","aria-hidden":"true",tabIndex:"-1",href:"#properties",children:"#"}),"Properties"]}),`
+`,(0,t.jsxs)(r.h3,{id:"cause",children:[(0,t.jsx)(r.a,{className:"rp-header-anchor","aria-hidden":"true",tabIndex:"-1",href:"#cause",children:"#"}),"cause?"]}),`
+`,(0,t.jsxs)(r.blockquote,{children:[`
+`,(0,t.jsxs)(r.p,{children:[(0,t.jsx)(r.code,{children:"optional"})," ",(0,t.jsx)(r.strong,{children:"cause?"}),": ",(0,t.jsx)(r.code,{children:"unknown"})]}),`
+`]}),`
+`,(0,t.jsx)(r.hr,{}),`
+`,(0,t.jsxs)(r.h3,{id:"statuscode",children:[(0,t.jsx)(r.a,{className:"rp-header-anchor","aria-hidden":"true",tabIndex:"-1",href:"#statuscode",children:"#"}),"statusCode?"]}),`
+`,(0,t.jsxs)(r.blockquote,{children:[`
+`,(0,t.jsxs)(r.p,{children:[(0,t.jsx)(r.code,{children:"optional"})," ",(0,t.jsx)(r.strong,{children:"statusCode?"}),": ",(0,t.jsx)(r.code,{children:"number"})]}),`
+`]})]})}function a(){let e=arguments.length>0&&void 0!==arguments[0]?arguments[0]:{},{wrapper:r}={...n.R(),...e.components};return r?(0,t.jsx)(r,{...e,children:(0,t.jsx)(o,{...e})}):o(e)}a.__RSPRESS_PAGE_META={},a.__RSPRESS_PAGE_META["api%2Finterfaces%2FDownloadErrorOptions.md"]={toc:[{id:"properties",text:"Properties",depth:2},{id:"cause",text:"cause?",depth:3},{id:"statuscode",text:"statusCode?",depth:3}],title:"Interface: DownloadErrorOptions",headingTitle:"Interface: DownloadErrorOptions",frontmatter:{}},s.d(r,{},{default:a})}}]);

@@ -1,0 +1,12 @@
+"use strict";(self.rspackChunk_heliomarpm_dl_stream=self.rspackChunk_heliomarpm_dl_stream||[]).push([["lw"],{LL(e,r,t){t.N(r);var a=t.r("X1"),n=t.r("l4");function s(e){let r={a:"a",blockquote:"blockquote",code:"code",h1:"h1",h2:"h2",h3:"h3",p:"p",strong:"strong",...n.R(),...e.components};return(0,a.jsxs)(a.Fragment,{children:[(0,a.jsxs)(r.h1,{id:"function-createthrottlestream",children:[(0,a.jsx)(r.a,{className:"rp-header-anchor","aria-hidden":"true",tabIndex:"-1",href:"#function-createthrottlestream",children:"#"}),"Function: createThrottleStream()"]}),`
+`,(0,a.jsxs)(r.blockquote,{children:[`
+`,(0,a.jsxs)(r.p,{children:[(0,a.jsx)(r.strong,{children:"createThrottleStream"}),"(",(0,a.jsx)(r.code,{children:"bucket"}),", ",(0,a.jsx)(r.code,{children:"signal?"}),"): ",(0,a.jsx)(r.code,{children:"Transform"})]}),`
+`]}),`
+`,(0,a.jsxs)(r.p,{children:["Creates a Node.js Transform stream that throttles throughput using a ",(0,a.jsx)(r.code,{children:"TokenBucket"}),"."]}),`
+`,(0,a.jsxs)(r.h2,{id:"parameters",children:[(0,a.jsx)(r.a,{className:"rp-header-anchor","aria-hidden":"true",tabIndex:"-1",href:"#parameters",children:"#"}),"Parameters"]}),`
+`,(0,a.jsxs)(r.h3,{id:"bucket",children:[(0,a.jsx)(r.a,{className:"rp-header-anchor","aria-hidden":"true",tabIndex:"-1",href:"#bucket",children:"#"}),"bucket"]}),`
+`,(0,a.jsx)(r.p,{children:(0,a.jsx)(r.a,{href:"/api/classes/TokenBucket.html",children:(0,a.jsx)(r.code,{children:"TokenBucket"})})}),`
+`,(0,a.jsxs)(r.h3,{id:"signal",children:[(0,a.jsx)(r.a,{className:"rp-header-anchor","aria-hidden":"true",tabIndex:"-1",href:"#signal",children:"#"}),"signal?"]}),`
+`,(0,a.jsxs)(r.p,{children:[(0,a.jsx)(r.code,{children:"AbortSignal"})," | ",(0,a.jsx)(r.code,{children:"null"})]}),`
+`,(0,a.jsxs)(r.h2,{id:"returns",children:[(0,a.jsx)(r.a,{className:"rp-header-anchor","aria-hidden":"true",tabIndex:"-1",href:"#returns",children:"#"}),"Returns"]}),`
+`,(0,a.jsx)(r.p,{children:(0,a.jsx)(r.code,{children:"Transform"})})]})}function h(){let e=arguments.length>0&&void 0!==arguments[0]?arguments[0]:{},{wrapper:r}={...n.R(),...e.components};return r?(0,a.jsx)(r,{...e,children:(0,a.jsx)(s,{...e})}):s(e)}h.__RSPRESS_PAGE_META={},h.__RSPRESS_PAGE_META["api%2Ffunctions%2FcreateThrottleStream.md"]={toc:[{id:"parameters",text:"Parameters",depth:2},{id:"bucket",text:"bucket",depth:3},{id:"signal",text:"signal?",depth:3},{id:"returns",text:"Returns",depth:2}],title:"Function: createThrottleStream()",headingTitle:"Function: createThrottleStream()",frontmatter:{}},t.d(r,{},{default:h})}}]);

@@ -1,0 +1,11 @@
+"use strict";(self.rspackChunk_heliomarpm_dl_stream=self.rspackChunk_heliomarpm_dl_stream||[]).push([["o"],{I6(e,r,n){n.N(r);var a=n.r("X1"),s=n.r("l4");function t(e){let r={a:"a",blockquote:"blockquote",code:"code",h1:"h1",h2:"h2",h3:"h3",hr:"hr",p:"p",strong:"strong",...s.R(),...e.components};return(0,a.jsxs)(a.Fragment,{children:[(0,a.jsxs)(r.h1,{id:"interface-hlsmapinfo",children:[(0,a.jsx)(r.a,{className:"rp-header-anchor","aria-hidden":"true",tabIndex:"-1",href:"#interface-hlsmapinfo",children:"#"}),"Interface: HlsMapInfo"]}),`
+`,(0,a.jsxs)(r.h2,{id:"properties",children:[(0,a.jsx)(r.a,{className:"rp-header-anchor","aria-hidden":"true",tabIndex:"-1",href:"#properties",children:"#"}),"Properties"]}),`
+`,(0,a.jsxs)(r.h3,{id:"byterange",children:[(0,a.jsx)(r.a,{className:"rp-header-anchor","aria-hidden":"true",tabIndex:"-1",href:"#byterange",children:"#"}),"byteRange?"]}),`
+`,(0,a.jsxs)(r.blockquote,{children:[`
+`,(0,a.jsxs)(r.p,{children:[(0,a.jsx)(r.code,{children:"optional"})," ",(0,a.jsx)(r.strong,{children:"byteRange?"}),": ",(0,a.jsx)(r.a,{href:"/api/interfaces/HlsByteRange.html",children:(0,a.jsx)(r.code,{children:"HlsByteRange"})})]}),`
+`]}),`
+`,(0,a.jsx)(r.hr,{}),`
+`,(0,a.jsxs)(r.h3,{id:"url",children:[(0,a.jsx)(r.a,{className:"rp-header-anchor","aria-hidden":"true",tabIndex:"-1",href:"#url",children:"#"}),"url"]}),`
+`,(0,a.jsxs)(r.blockquote,{children:[`
+`,(0,a.jsxs)(r.p,{children:[(0,a.jsx)(r.strong,{children:"url"}),": ",(0,a.jsx)(r.code,{children:"string"})]}),`
+`]})]})}function h(){let e=arguments.length>0&&void 0!==arguments[0]?arguments[0]:{},{wrapper:r}={...s.R(),...e.components};return r?(0,a.jsx)(r,{...e,children:(0,a.jsx)(t,{...e})}):t(e)}h.__RSPRESS_PAGE_META={},h.__RSPRESS_PAGE_META["api%2Finterfaces%2FHlsMapInfo.md"]={toc:[{id:"properties",text:"Properties",depth:2},{id:"byterange",text:"byteRange?",depth:3},{id:"url",text:"url",depth:3}],title:"Interface: HlsMapInfo",headingTitle:"Interface: HlsMapInfo",frontmatter:{}},n.d(r,{},{default:h})}}]);

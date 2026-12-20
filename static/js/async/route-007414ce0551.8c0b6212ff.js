@@ -1,0 +1,11 @@
+"use strict";(self.rspackChunk_heliomarpm_dl_stream=self.rspackChunk_heliomarpm_dl_stream||[]).push([["8p"],{Z2(e,r,h){h.N(r);var s=h.r("X1"),t=h.r("l4");function i(e){let r={a:"a",blockquote:"blockquote",code:"code",h1:"h1",h2:"h2",h3:"h3",hr:"hr",p:"p",strong:"strong",...t.R(),...e.components};return(0,s.jsxs)(s.Fragment,{children:[(0,s.jsxs)(r.h1,{id:"interface-checksumoptions",children:[(0,s.jsx)(r.a,{className:"rp-header-anchor","aria-hidden":"true",tabIndex:"-1",href:"#interface-checksumoptions",children:"#"}),"Interface: ChecksumOptions"]}),`
+`,(0,s.jsxs)(r.h2,{id:"properties",children:[(0,s.jsx)(r.a,{className:"rp-header-anchor","aria-hidden":"true",tabIndex:"-1",href:"#properties",children:"#"}),"Properties"]}),`
+`,(0,s.jsxs)(r.h3,{id:"algorithm",children:[(0,s.jsx)(r.a,{className:"rp-header-anchor","aria-hidden":"true",tabIndex:"-1",href:"#algorithm",children:"#"}),"algorithm"]}),`
+`,(0,s.jsxs)(r.blockquote,{children:[`
+`,(0,s.jsxs)(r.p,{children:[(0,s.jsx)(r.strong,{children:"algorithm"}),": ",(0,s.jsx)(r.a,{href:"/api/types/ChecksumAlgorithm.html",children:(0,s.jsx)(r.code,{children:"ChecksumAlgorithm"})})]}),`
+`]}),`
+`,(0,s.jsx)(r.hr,{}),`
+`,(0,s.jsxs)(r.h3,{id:"value",children:[(0,s.jsx)(r.a,{className:"rp-header-anchor","aria-hidden":"true",tabIndex:"-1",href:"#value",children:"#"}),"value"]}),`
+`,(0,s.jsxs)(r.blockquote,{children:[`
+`,(0,s.jsxs)(r.p,{children:[(0,s.jsx)(r.strong,{children:"value"}),": ",(0,s.jsx)(r.code,{children:"string"})]}),`
+`]})]})}function a(){let e=arguments.length>0&&void 0!==arguments[0]?arguments[0]:{},{wrapper:r}={...t.R(),...e.components};return r?(0,s.jsx)(r,{...e,children:(0,s.jsx)(i,{...e})}):i(e)}a.__RSPRESS_PAGE_META={},a.__RSPRESS_PAGE_META["api%2Finterfaces%2FChecksumOptions.md"]={toc:[{id:"properties",text:"Properties",depth:2},{id:"algorithm",text:"algorithm",depth:3},{id:"value",text:"value",depth:3}],title:"Interface: ChecksumOptions",headingTitle:"Interface: ChecksumOptions",frontmatter:{}},h.d(r,{},{default:a})}}]);

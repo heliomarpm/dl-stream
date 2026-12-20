@@ -1,0 +1,13 @@
+"use strict";(self.rspackChunk_heliomarpm_dl_stream=self.rspackChunk_heliomarpm_dl_stream||[]).push([["5z"],{Nw(e,r,s){s.N(r);var i=s.r("X1"),h=s.r("l4");function c(e){let r={a:"a",blockquote:"blockquote",code:"code",h1:"h1",h2:"h2",h3:"h3",p:"p",strong:"strong",...h.R(),...e.components};return(0,i.jsxs)(i.Fragment,{children:[(0,i.jsxs)(r.h1,{id:"function-verifyfilechecksum",children:[(0,i.jsx)(r.a,{className:"rp-header-anchor","aria-hidden":"true",tabIndex:"-1",href:"#function-verifyfilechecksum",children:"#"}),"Function: verifyFileChecksum()"]}),`
+`,(0,i.jsxs)(r.blockquote,{children:[`
+`,(0,i.jsxs)(r.p,{children:[(0,i.jsx)(r.strong,{children:"verifyFileChecksum"}),"(",(0,i.jsx)(r.code,{children:"filePath"}),", ",(0,i.jsx)(r.code,{children:"checksum"}),"): ",(0,i.jsx)(r.code,{children:"Promise"}),"<",(0,i.jsx)(r.code,{children:"void"}),">"]}),`
+`]}),`
+`,(0,i.jsxs)(r.p,{children:["Computes the hex digest of a file using streaming I/O and compares it against ",(0,i.jsx)(r.code,{children:"checksum.value"}),`.
+Throws `,(0,i.jsx)(r.code,{children:'DownloadError("CHECKSUM_MISMATCH")'})," on mismatch."]}),`
+`,(0,i.jsxs)(r.h2,{id:"parameters",children:[(0,i.jsx)(r.a,{className:"rp-header-anchor","aria-hidden":"true",tabIndex:"-1",href:"#parameters",children:"#"}),"Parameters"]}),`
+`,(0,i.jsxs)(r.h3,{id:"filepath",children:[(0,i.jsx)(r.a,{className:"rp-header-anchor","aria-hidden":"true",tabIndex:"-1",href:"#filepath",children:"#"}),"filePath"]}),`
+`,(0,i.jsx)(r.p,{children:(0,i.jsx)(r.code,{children:"string"})}),`
+`,(0,i.jsxs)(r.h3,{id:"checksum",children:[(0,i.jsx)(r.a,{className:"rp-header-anchor","aria-hidden":"true",tabIndex:"-1",href:"#checksum",children:"#"}),"checksum"]}),`
+`,(0,i.jsx)(r.p,{children:(0,i.jsx)(r.a,{href:"/api/interfaces/ChecksumOptions.html",children:(0,i.jsx)(r.code,{children:"ChecksumOptions"})})}),`
+`,(0,i.jsxs)(r.h2,{id:"returns",children:[(0,i.jsx)(r.a,{className:"rp-header-anchor","aria-hidden":"true",tabIndex:"-1",href:"#returns",children:"#"}),"Returns"]}),`
+`,(0,i.jsxs)(r.p,{children:[(0,i.jsx)(r.code,{children:"Promise"}),"<",(0,i.jsx)(r.code,{children:"void"}),">"]})]})}function n(){let e=arguments.length>0&&void 0!==arguments[0]?arguments[0]:{},{wrapper:r}={...h.R(),...e.components};return r?(0,i.jsx)(r,{...e,children:(0,i.jsx)(c,{...e})}):c(e)}n.__RSPRESS_PAGE_META={},n.__RSPRESS_PAGE_META["api%2Ffunctions%2FverifyFileChecksum.md"]={toc:[{id:"parameters",text:"Parameters",depth:2},{id:"filepath",text:"filePath",depth:3},{id:"checksum",text:"checksum",depth:3},{id:"returns",text:"Returns",depth:2}],title:"Function: verifyFileChecksum()",headingTitle:"Function: verifyFileChecksum()",frontmatter:{}},s.d(r,{},{default:n})}}]);

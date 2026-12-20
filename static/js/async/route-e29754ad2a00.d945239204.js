@@ -1,0 +1,10 @@
+"use strict";(self.rspackChunk_heliomarpm_dl_stream=self.rspackChunk_heliomarpm_dl_stream||[]).push([["q"],{P(e,n,t){t.N(n);var r=t.r("X1"),s=t.r("l4");function i(e){let n={a:"a",blockquote:"blockquote",code:"code",h1:"h1",h2:"h2",h3:"h3",p:"p",strong:"strong",...s.R(),...e.components};return(0,r.jsxs)(r.Fragment,{children:[(0,r.jsxs)(n.h1,{id:"function-ishlscontenttype",children:[(0,r.jsx)(n.a,{className:"rp-header-anchor","aria-hidden":"true",tabIndex:"-1",href:"#function-ishlscontenttype",children:"#"}),"Function: isHlsContentType()"]}),`
+`,(0,r.jsxs)(n.blockquote,{children:[`
+`,(0,r.jsxs)(n.p,{children:[(0,r.jsx)(n.strong,{children:"isHlsContentType"}),"(",(0,r.jsx)(n.code,{children:"contentType?"}),"): ",(0,r.jsx)(n.code,{children:"boolean"})]}),`
+`]}),`
+`,(0,r.jsx)(n.p,{children:"Returns true if the Content-Type header identifies an HLS playlist."}),`
+`,(0,r.jsxs)(n.h2,{id:"parameters",children:[(0,r.jsx)(n.a,{className:"rp-header-anchor","aria-hidden":"true",tabIndex:"-1",href:"#parameters",children:"#"}),"Parameters"]}),`
+`,(0,r.jsxs)(n.h3,{id:"contenttype",children:[(0,r.jsx)(n.a,{className:"rp-header-anchor","aria-hidden":"true",tabIndex:"-1",href:"#contenttype",children:"#"}),"contentType?"]}),`
+`,(0,r.jsxs)(n.p,{children:[(0,r.jsx)(n.code,{children:"string"})," | ",(0,r.jsx)(n.code,{children:"null"})]}),`
+`,(0,r.jsxs)(n.h2,{id:"returns",children:[(0,r.jsx)(n.a,{className:"rp-header-anchor","aria-hidden":"true",tabIndex:"-1",href:"#returns",children:"#"}),"Returns"]}),`
+`,(0,r.jsx)(n.p,{children:(0,r.jsx)(n.code,{children:"boolean"})})]})}function d(){let e=arguments.length>0&&void 0!==arguments[0]?arguments[0]:{},{wrapper:n}={...s.R(),...e.components};return n?(0,r.jsx)(n,{...e,children:(0,r.jsx)(i,{...e})}):i(e)}d.__RSPRESS_PAGE_META={},d.__RSPRESS_PAGE_META["api%2Ffunctions%2FisHlsContentType.md"]={toc:[{id:"parameters",text:"Parameters",depth:2},{id:"contenttype",text:"contentType?",depth:3},{id:"returns",text:"Returns",depth:2}],title:"Function: isHlsContentType()",headingTitle:"Function: isHlsContentType()",frontmatter:{}},t.d(n,{},{default:d})}}]);

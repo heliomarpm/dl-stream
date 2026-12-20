@@ -1,0 +1,10 @@
+"use strict";(self.rspackChunk_heliomarpm_dl_stream=self.rspackChunk_heliomarpm_dl_stream||[]).push([["5y"],{W0(e,r,s){s.N(r);var n=s.r("X1"),t=s.r("l4");function i(e){let r={a:"a",blockquote:"blockquote",code:"code",h1:"h1",h2:"h2",h3:"h3",p:"p",strong:"strong",...t.R(),...e.components};return(0,n.jsxs)(n.Fragment,{children:[(0,n.jsxs)(r.h1,{id:"function-ishlsurl",children:[(0,n.jsx)(r.a,{className:"rp-header-anchor","aria-hidden":"true",tabIndex:"-1",href:"#function-ishlsurl",children:"#"}),"Function: isHlsUrl()"]}),`
+`,(0,n.jsxs)(r.blockquote,{children:[`
+`,(0,n.jsxs)(r.p,{children:[(0,n.jsx)(r.strong,{children:"isHlsUrl"}),"(",(0,n.jsx)(r.code,{children:"url"}),"): ",(0,n.jsx)(r.code,{children:"boolean"})]}),`
+`]}),`
+`,(0,n.jsxs)(r.p,{children:["Returns true if the URL pathname ends with ",(0,n.jsx)(r.code,{children:".m3u8"})," (ignoring query string and hash)."]}),`
+`,(0,n.jsxs)(r.h2,{id:"parameters",children:[(0,n.jsx)(r.a,{className:"rp-header-anchor","aria-hidden":"true",tabIndex:"-1",href:"#parameters",children:"#"}),"Parameters"]}),`
+`,(0,n.jsxs)(r.h3,{id:"url",children:[(0,n.jsx)(r.a,{className:"rp-header-anchor","aria-hidden":"true",tabIndex:"-1",href:"#url",children:"#"}),"url"]}),`
+`,(0,n.jsx)(r.p,{children:(0,n.jsx)(r.code,{children:"string"})}),`
+`,(0,n.jsxs)(r.h2,{id:"returns",children:[(0,n.jsx)(r.a,{className:"rp-header-anchor","aria-hidden":"true",tabIndex:"-1",href:"#returns",children:"#"}),"Returns"]}),`
+`,(0,n.jsx)(r.p,{children:(0,n.jsx)(r.code,{children:"boolean"})})]})}function h(){let e=arguments.length>0&&void 0!==arguments[0]?arguments[0]:{},{wrapper:r}={...t.R(),...e.components};return r?(0,n.jsx)(r,{...e,children:(0,n.jsx)(i,{...e})}):i(e)}h.__RSPRESS_PAGE_META={},h.__RSPRESS_PAGE_META["api%2Ffunctions%2FisHlsUrl.md"]={toc:[{id:"parameters",text:"Parameters",depth:2},{id:"url",text:"url",depth:3},{id:"returns",text:"Returns",depth:2}],title:"Function: isHlsUrl()",headingTitle:"Function: isHlsUrl()",frontmatter:{}},s.d(r,{},{default:h})}}]);

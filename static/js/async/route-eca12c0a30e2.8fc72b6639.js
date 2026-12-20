@@ -1,0 +1,18 @@
+"use strict";(self.rspackChunk_heliomarpm_dl_stream=self.rspackChunk_heliomarpm_dl_stream||[]).push([["7v"],{mv(e,t,o){o.N(t);var r=o.r("X1"),i=o.r("l4");function a(e){let t={a:"a",code:"code",h1:"h1",h2:"h2",h3:"h3",p:"p",...i.R(),...e.components};return(0,r.jsxs)(r.Fragment,{children:[(0,r.jsxs)(t.h1,{id:"contributing",children:[(0,r.jsx)(t.a,{className:"rp-header-anchor","aria-hidden":"true",tabIndex:"-1",href:"#contributing",children:"#"}),"Contributing"]}),`
+`,(0,r.jsx)(t.p,{children:"👍 🎉 Thanks for taking the time to contribute! 🎉 👍"}),`
+`,(0,r.jsx)(t.p,{children:"Any contributions to this repository are most welcome. If you are planning to contribute, please take time to read this file and follow the guidelines."}),`
+`,(0,r.jsxs)(t.h2,{id:"how-to",children:[(0,r.jsx)(t.a,{className:"rp-header-anchor","aria-hidden":"true",tabIndex:"-1",href:"#how-to",children:"#"}),"How to"]}),`
+`,(0,r.jsxs)(t.h3,{id:"there-are-quite-a-few-ways-to-contribute-but-following-is-the-recommended-approach",children:[(0,r.jsx)(t.a,{className:"rp-header-anchor","aria-hidden":"true",tabIndex:"-1",href:"#there-are-quite-a-few-ways-to-contribute-but-following-is-the-recommended-approach",children:"#"}),"There are quite a few ways to contribute, but following is the recommended approach"]}),`
+`,(0,r.jsx)(t.p,{children:(0,r.jsx)(t.code,{children:"1. Fork this repository"})}),`
+`,(0,r.jsx)(t.p,{children:`When you fork this repository you will have a personal copy of the repository where you will have complete access to edit any file.
+Edit the files you want to and commit the changes.`}),`
+`,(0,r.jsx)(t.p,{children:(0,r.jsx)(t.code,{children:"2. Make a Pull request"})}),`
+`,(0,r.jsxs)(t.p,{children:[`When you are done editing the file(s) and have commited the changes to the fork, you can now make a pull request to this repository.
+You will see a Pull request option alongside compare just above the Latest commit message in your fork.
+Please beaware making a pull request to your own repository and making a pull request to this repository are two different things.
+You need to click on the `,(0,r.jsx)(t.code,{children:"Pull request button"})," and not the ",(0,r.jsx)(t.code,{children:"Pull requests tab"}),"."]}),`
+`,(0,r.jsx)(t.p,{children:(0,r.jsx)(t.code,{children:"3. Wait for the changes to get approved"})}),`
+`,(0,r.jsxs)(t.p,{children:["After making a Pull request you will see your pull request listed in the ",(0,r.jsx)(t.code,{children:"Pull requests section"}),` in the original repository.
+Your changes will be reviewed and once the changes are approved they will be merged and hence will get applied to the original repository.
+You might be asked to improve or make further changes, if the the commits you made could not be approved for some reason. In that case, you will need to edit the files again.
+Please note that, you do not have to make another pull request, just make the changes you are supposed to in the fork and it will get reflected in the already made pull request.`]})]})}function n(){let e=arguments.length>0&&void 0!==arguments[0]?arguments[0]:{},{wrapper:t}={...i.R(),...e.components};return t?(0,r.jsx)(t,{...e,children:(0,r.jsx)(a,{...e})}):a(e)}n.__RSPRESS_PAGE_META={},n.__RSPRESS_PAGE_META["CONTRIBUTING.md"]={toc:[{id:"how-to",text:"How to",depth:2},{id:"there-are-quite-a-few-ways-to-contribute-but-following-is-the-recommended-approach",text:"There are quite a few ways to contribute, but following is the recommended approach",depth:3}],title:"Contributing",headingTitle:"Contributing",frontmatter:{}},o.d(t,{},{default:n})}}]);

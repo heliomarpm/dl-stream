@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en">
+  <head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Class: DownloadManager - @heliomarpm&#x2F;dl-stream</title>
+<script>{;const saved = localStorage.getItem('rspress-theme-appearance');const preferDark = window.matchMedia('(prefers-color-scheme: dark)').matches;const defaultTheme = 'auto';const theme = saved === 'light' || saved === 'dark' || saved === 'auto' ? saved : defaultTheme;const isDark = theme === 'auto' ? preferDark : theme === 'dark';document.documentElement.classList.toggle('dark', isDark);document.documentElement.classList.toggle('rp-dark', isDark);document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';}</script>
+<link href="/dl-stream/static/css/styles.bee064761f.css" rel="stylesheet">
+<link rel="preload" href="/dl-stream/static/js/async/route-1c18a8cf9733.1eee3d857e.js" as="script">
+<script defer src="/dl-stream/static/js/styles.bc4b83235a.js"></script>
+<script defer src="/dl-stream/static/js/lib-react.d404d93629.js"></script>
+<script defer src="/dl-stream/static/js/lib-router.eda3f28054.js"></script>
+<script defer src="/dl-stream/static/js/zl.2548d65e16.js"></script>
+<script defer src="/dl-stream/static/js/index.5bfc59ae6e.js"></script>
+<meta http-equiv="X-UA-Compatible" content="IE=edge">
+<meta name="generator" content="Rspress v2.2.0">
+<link rel="icon" href="/dl-stream/logo.svg" type="image/svg+xml">
+<link rel="sitemap" type="application/xml" href="/dl-stream/sitemap.xml">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Class: DownloadManager - @heliomarpm/dl-stream">
+<meta name="description" content="Simple Node.js library for queuing concurrent HTTP stream downloads with zero runtime dependencies">
+<meta property="og:description" content="Simple Node.js library for queuing concurrent HTTP stream downloads with zero runtime dependencies"></head>
+
+  <body>
+    <div id="__rspress_root"><header class="rp-nav"><div class="rp-nav__left"><div class="rp-nav__title"><a href="/dl-stream/" class="rp-nav__title__link rp-link"><div class="rp-nav__title__logo"><img src="/dl-stream/logo.svg" alt="" id="logo" class="rspress-logo rp-nav__title__logo-image"/></div><span>dl-stream</span></a></div></div><div class="rp-nav__right"><button class="rp-search-button"><div class="rp-search-button__content"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" fill="none" viewBox="0 0 20 21" class="rp-search-button__icon"><path fill="currentColor" d="M8.333 1.913A6.667 6.667 0 0 1 15 8.58c0 1.54-.525 2.957-1.402 4.085l4.49 4.492a.834.834 0 0 1-1.177 1.178l-4.491-4.49a6.64 6.64 0 0 1-4.087 1.402 6.667 6.667 0 0 1 0-13.334m0 1.667a5 5 0 1 0 0 10 5 5 0 0 0 0-10"></path></svg><span class="rp-search-button__word">Search</span></div><div class="rp-search-button__hotkey" style="opacity:0"><span></span><span>K</span></div></button><div class="rp-search-button--mobile"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" fill="none" viewBox="0 0 20 21"><path fill="currentColor" d="M8.333 1.913A6.667 6.667 0 0 1 15 8.58c0 1.54-.525 2.957-1.402 4.085l4.49 4.492a.834.834 0 0 1-1.177 1.178l-4.491-4.49a6.64 6.64 0 0 1-4.087 1.402 6.667 6.667 0 0 1 0-13.334m0 1.667a5 5 0 1 0 0 10 5 5 0 0 0 0-10"></path></svg></div><ul class="rp-nav-menu rp-nav-menu--right"><li class="rp-nav-menu__item"><a href="/dl-stream/guide/getting-started" class="rp-nav-menu__item__container rp-link">Guide</a></li><li class="rp-nav-menu__item rp-nav-menu__item--active"><a href="/dl-stream/api/" class="rp-nav-menu__item__container rp-link">API</a></li><li class="rp-nav-menu__item"><div class="rp-nav-menu__item__container">Community<svg width="1em" height="1em" viewBox="0 0 32 32" class="rp-nav-menu__item__icon"><path fill="currentColor" d="M16 22 6 12l1.4-1.4 8.6 8.6 8.6-8.6L26 12z"></path></svg></div><ul class="rp-hover-group rp-hover-group--hidden rp-hover-group--center"><li class="rp-hover-group__item" style="padding-left:8px" data-depth="0"><a href="/dl-stream/CONTRIBUTING" class="rp-hover-group__item__link rp-link" aria-label="Contributing Guide">Contributing Guide</a></li><li class="rp-hover-group__item" style="padding-left:8px" data-depth="0"><a href="/dl-stream/CODE_OF_CONDUCT" class="rp-hover-group__item__link rp-link" aria-label="Code of Conduct">Code of Conduct</a></li><li class="rp-hover-group__item" style="padding-left:8px" data-depth="0"><a href="/dl-stream/coverage" class="rp-hover-group__item__link rp-link" aria-label="Coverage">Coverage</a></li><li class="rp-hover-group__item" style="padding-left:8px" data-depth="0"><a href="/dl-stream/license" class="rp-hover-group__item__link rp-link" aria-label="License">License</a></li></ul></li><li class="rp-nav-menu__item"><div class="rp-nav-menu__item__container">Links<svg width="1em" height="1em" viewBox="0 0 32 32" class="rp-nav-menu__item__icon"><path fill="currentColor" d="M16 22 6 12l1.4-1.4 8.6 8.6 8.6-8.6L26 12z"></path></svg></div><ul class="rp-hover-group rp-hover-group--hidden rp-hover-group--center"><li class="rp-hover-group__item" style="padding-left:8px" data-depth="0"><a href="https://dl-stream.vercel.app" target="_blank" class="rp-hover-group__item__link rp-link" aria-label="Live Demo">Live Demo</a></li><li class="rp-hover-group__item" style="padding-left:8px" data-depth="0"><a href="https://www.npmjs.com/package/@heliomarpm/dl-stream" target="_blank" class="rp-hover-group__item__link rp-link" aria-label="npm">npm</a></li><li class="rp-hover-group__item" style="padding-left:8px" data-depth="0"><a href="https://github.com/heliomarpm/dl-stream/releases" target="_blank" class="rp-hover-group__item__link rp-link" aria-label="Releases">Releases</a></li></ul></li></ul><div class="rp-nav__others"><div class="rp-nav-menu__divider"></div><div class="rp-switch-appearance"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="currentColor" viewBox="0 0 24 24" class="rp-switch-appearance__icon rp-switch-appearance__icon--sun"><path fill="currentColor" d="m7.001 15.848-1.226 1.226a.58.58 0 0 0 0 .818.58.58 0 0 0 .818 0l1.226-1.226a.58.58 0 0 0 0-.818.58.58 0 0 0-.818 0m-.352-8.735a.584.584 0 0 0 .825-.825L6.237 5.051a.584.584 0 0 0-.825.825zM5.011 11.07h-1.75a.584.584 0 0 0 0 1.167h1.75c.324 0 .584-.26.584-.583a.585.585 0 0 0-.584-.584m7.003-5.835c.324 0 .584-.26.584-.584V2.9a.58.58 0 0 0-.584-.584.58.58 0 0 0-.583.583V4.65c0 .323.262.584.583.584m5.616 1.621 1.226-1.225a.58.58 0 0 0 0-.818.58.58 0 0 0-.818 0l-1.226 1.225a.58.58 0 0 0 0 .818.576.576 0 0 0 .818 0m3.138 4.214h-1.75a.58.58 0 0 0-.584.584c0 .324.26.584.583.584h1.751a.584.584 0 1 0 0-1.167m-3.389 5.124a.584.584 0 0 0-.825.825l1.238 1.238a.584.584 0 0 0 .825-.826zm-5.365-9.795a5.256 5.256 0 0 0-5.257 5.258 5.256 5.256 0 0 0 5.257 5.257 5.256 5.256 0 0 0 5.257-5.257 5.256 5.256 0 0 0-5.257-5.258m0 11.675a.58.58 0 0 0-.583.583v1.751a.582.582 0 1 0 1.167 0v-1.75a.584.584 0 0 0-.584-.584"></path></svg><svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" fill="currentColor" viewBox="0 0 19 19" class="rp-switch-appearance__icon rp-switch-appearance__icon--moon"><path fill="currentColor" d="M9.166 0a9.2 9.2 0 0 1 1.857.188.834.834 0 0 1 .042 1.623 4.47 4.47 0 1 0 5.457 5.457l.048-.135a.834.834 0 0 1 1.575.177q.186.902.188 1.856A9.168 9.168 0 1 1 9.166 0"></path></svg></div><div class="rp-social-links"><a href="https://github.com/heliomarpm/dl-stream" target="_blank" rel="noopener noreferrer" class="rp-social-links__item"><div class="rp-social-links__icon"><div class="rp-social-links__icon"><svg xmlns="http://www.w3.org/2000/svg" width="100%" viewBox="0 0 24 24"><path fill="currentColor" d="M12 .297c-6.63 0-12 5.373-12 12c0 5.303 3.438 9.8 8.205 11.385c.6.113.82-.258.82-.577c0-.285-.01-1.04-.015-2.04c-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729c1.205.084 1.838 1.236 1.838 1.236c1.07 1.835 2.809 1.305 3.495.998c.108-.776.417-1.305.76-1.605c-2.665-.3-5.466-1.332-5.466-5.93c0-1.31.465-2.38 1.235-3.22c-.135-.303-.54-1.523.105-3.176c0 0 1.005-.322 3.3 1.23c.96-.267 1.98-.399 3-.405c1.02.006 2.04.138 3 .405c2.28-1.552 3.285-1.23 3.285-1.23c.645 1.653.24 2.873.12 3.176c.765.84 1.23 1.91 1.23 3.22c0 4.61-2.805 5.625-5.475 5.92c.42.36.81 1.096.81 2.22c0 1.606-.015 2.896-.015 3.286c0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg></div></div></a><ul class="rp-hover-group rp-hover-group--hidden rp-hover-group--right"></ul></div></div><button aria-label="mobile hamburger" class="rp-nav-hamburger rp-nav-hamburger__sm"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 21 21"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.667" d="M3.645 5.225h13.333M3.645 10.225h13.333M3.645 15.225h13.333"></path></svg></button><button aria-label="mobile hamburger" class="rp-nav-hamburger rp-nav-hamburger__md"><svg xmlns="http://www.w3.org/2000/svg" width="21" height="21" fill="none" viewBox="0 0 21 21"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.667" d="M3.645 5.225h13.333M3.645 10.225h13.333M3.645 15.225h13.333"></path></svg><ul class="rp-hover-group rp-hover-group--hidden rp-hover-group--right"><div class="rp-nav-menu__others-mobile__container"><div class="rp-nav-hamburger__md__hover-group"><div class="rp-nav-screen-appearance"><div class="rp-nav-screen-appearance__left">Theme</div><div class="rp-nav-screen-appearance__right"></div></div><div class="rp-nav-screen-divider"></div><div class="rp-social-links"><a href="https://github.com/heliomarpm/dl-stream" target="_blank" rel="noopener noreferrer" class="rp-social-links__item"><div class="rp-social-links__icon"><div class="rp-social-links__icon"><svg xmlns="http://www.w3.org/2000/svg" width="100%" viewBox="0 0 24 24"><path fill="currentColor" d="M12 .297c-6.63 0-12 5.373-12 12c0 5.303 3.438 9.8 8.205 11.385c.6.113.82-.258.82-.577c0-.285-.01-1.04-.015-2.04c-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729c1.205.084 1.838 1.236 1.838 1.236c1.07 1.835 2.809 1.305 3.495.998c.108-.776.417-1.305.76-1.605c-2.665-.3-5.466-1.332-5.466-5.93c0-1.31.465-2.38 1.235-3.22c-.135-.303-.54-1.523.105-3.176c0 0 1.005-.322 3.3 1.23c.96-.267 1.98-.399 3-.405c1.02.006 2.04.138 3 .405c2.28-1.552 3.285-1.23 3.285-1.23c.645 1.653.24 2.873.12 3.176c.765.84 1.23 1.91 1.23 3.22c0 4.61-2.805 5.625-5.475 5.92c.42.36.81 1.096.81 2.22c0 1.606-.015 2.896-.015 3.286c0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg></div></div></a><ul class="rp-hover-group rp-hover-group--hidden rp-hover-group--right"></ul></div></div></div></ul></button></div></header><div class="rp-doc-layout__menu"><div class="rp-sidebar-menu"><button type="button" class="rp-sidebar-menu__left"><svg width="1em" height="1em" viewBox="0 0 32 32"><path fill="currentColor" d="M4 6h24v2H4zm0 18h24v2H4zm0-12h24v2H4zm0 6h24v2H4z"></path></svg><span>Menu</span></button><button type="button" class="rp-sidebar-menu__right"><span class="rp-sidebar-menu__right__text">ON THIS PAGE</span><svg width="14" height="14" class="rp-progress-circle"><circle cx="7" cy="7" r="6" stroke-linecap="round" fill="none" stroke="var(--rp-c-divider-light)" stroke-width="2"></circle><circle cx="7" cy="7" r="6" stroke-linecap="round" fill="none" stroke="var(--rp-c-brand)" stroke-width="2" stroke-dasharray="37.69911184307752" stroke-dashoffset="37.69911184307752" transform="rotate(-90 7 7)" style="transition:stroke-dashoffset 0.3s"></circle></svg><svg width="1em" height="1em" viewBox="0 0 32 32" class="rp-sidebar-menu__right__icon" style="transform:rotate(0deg);transition:transform 0.2s ease-out"><path fill="currentColor" d="M22 16 12 26l-1.4-1.4 8.6-8.6-8.6-8.6L12 6z"></path></svg></button></div></div><div class="rp-doc-layout__container"><aside class="rp-doc-layout__sidebar rp-scrollbar"></aside><div class="rp-doc-layout__doc"><main class="rp-doc-layout__doc-container"><div class="rp-doc rspress-doc"><!--$--><h1 class="rp-toc-include" id="class-downloadmanager"><a href="#class-downloadmanager" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>Class: DownloadManager</h1>
+<h2 class="rp-toc-include" id="constructors"><a href="#constructors" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>Constructors</h2>
+<h3 class="rp-toc-include" id="constructor"><a href="#constructor" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>Constructor</h3>
+<blockquote>
+<p><strong>new DownloadManager</strong>(<code>options?</code>): <code>DownloadManager</code></p>
+</blockquote>
+<h4 class="rp-toc-include" id="parameters"><a href="#parameters" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>Parameters</h4>
+<h5 class="rp-toc-include" id="options"><a href="#options" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>options?</h5>
+<p><a href="/dl-stream/api/interfaces/DownloadManagerOptions" class="rp-link"><code>DownloadManagerOptions</code></a> = <code>{}</code></p>
+<h4 class="rp-toc-include" id="returns"><a href="#returns" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>Returns</h4>
+<p><code>DownloadManager</code></p>
+<h2 class="rp-toc-include" id="methods"><a href="#methods" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>Methods</h2>
+<h3 class="rp-toc-include" id="addfile"><a href="#addfile" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>addFile()</h3>
+<blockquote>
+<p><strong>addFile</strong>(<code>input</code>): <code>string</code></p>
+</blockquote>
+<p>Adds a standalone file to the root queue and returns its stable ID.</p>
+<h4 class="rp-toc-include" id="parameters-1"><a href="#parameters-1" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>Parameters</h4>
+<h5 class="rp-toc-include" id="input"><a href="#input" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>input</h5>
+<p><a href="/dl-stream/api/interfaces/DownloadFileInput" class="rp-link"><code>DownloadFileInput</code></a></p>
+<h4 class="rp-toc-include" id="returns-1"><a href="#returns-1" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>Returns</h4>
+<p><code>string</code></p>
+<hr/>
+<h3 class="rp-toc-include" id="addfiletogroup"><a href="#addfiletogroup" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>addFileToGroup()</h3>
+<blockquote>
+<p><strong>addFileToGroup</strong>(<code>groupId</code>, <code>input</code>): <code>string</code></p>
+</blockquote>
+<p>Adds a file to an existing group and returns its stable ID.</p>
+<h4 class="rp-toc-include" id="parameters-2"><a href="#parameters-2" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>Parameters</h4>
+<h5 class="rp-toc-include" id="groupid"><a href="#groupid" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>groupId</h5>
+<p><code>string</code></p>
+<h5 class="rp-toc-include" id="input-1"><a href="#input-1" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>input</h5>
+<p><a href="/dl-stream/api/interfaces/DownloadFileInput" class="rp-link"><code>DownloadFileInput</code></a></p>
+<h4 class="rp-toc-include" id="returns-2"><a href="#returns-2" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>Returns</h4>
+<p><code>string</code></p>
+<hr/>
+<h3 class="rp-toc-include" id="addgroup"><a href="#addgroup" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>addGroup()</h3>
+<blockquote>
+<p><strong>addGroup</strong>(<code>input?</code>): <code>string</code></p>
+</blockquote>
+<p>Adds a group to the root queue and returns its stable ID.</p>
+<h4 class="rp-toc-include" id="parameters-3"><a href="#parameters-3" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>Parameters</h4>
+<h5 class="rp-toc-include" id="input-2"><a href="#input-2" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>input?</h5>
+<p><a href="/dl-stream/api/interfaces/DownloadGroupInput" class="rp-link"><code>DownloadGroupInput</code></a> = <code>{}</code></p>
+<h4 class="rp-toc-include" id="returns-3"><a href="#returns-3" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>Returns</h4>
+<p><code>string</code></p>
+<hr/>
+<h3 class="rp-toc-include" id="cancel"><a href="#cancel" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>cancel()</h3>
+<blockquote>
+<p><strong>cancel</strong>(<code>targetId?</code>): <code>void</code></p>
+</blockquote>
+<p>Cancels globally, a group, or a single file, aborting active streams and clearing pending items.</p>
+<h4 class="rp-toc-include" id="parameters-4"><a href="#parameters-4" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>Parameters</h4>
+<h5 class="rp-toc-include" id="targetid"><a href="#targetid" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>targetId?</h5>
+<p><code>string</code></p>
+<h4 class="rp-toc-include" id="returns-4"><a href="#returns-4" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>Returns</h4>
+<p><code>void</code></p>
+<hr/>
+<h3 class="rp-toc-include" id="clearcompleted"><a href="#clearcompleted" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>clearCompleted()</h3>
+<blockquote>
+<p><strong>clearCompleted</strong>(): <code>number</code></p>
+</blockquote>
+<p>Removes completed files (and any completed groups that become empty). Returns the number of removed files.</p>
+<h4 class="rp-toc-include" id="returns-5"><a href="#returns-5" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>Returns</h4>
+<p><code>number</code></p>
+<hr/>
+<h3 class="rp-toc-include" id="close"><a href="#close" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>close()</h3>
+<blockquote>
+<p><strong>close</strong>(): <code>Promise</code>&lt;<code>void</code>&gt;</p>
+</blockquote>
+<p>Pauses active streams, clears debounce timers, and flushes persisted state.</p>
+<h4 class="rp-toc-include" id="returns-6"><a href="#returns-6" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>Returns</h4>
+<p><code>Promise</code>&lt;<code>void</code>&gt;</p>
+<hr/>
+<h3 class="rp-toc-include" id="flush"><a href="#flush" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>flush()</h3>
+<blockquote>
+<p><strong>flush</strong>(): <code>Promise</code>&lt;<code>void</code>&gt;</p>
+</blockquote>
+<p>Forces an immediate write of any pending state changes to the configured <code>StateStore</code>.</p>
+<h4 class="rp-toc-include" id="returns-7"><a href="#returns-7" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>Returns</h4>
+<p><code>Promise</code>&lt;<code>void</code>&gt;</p>
+<hr/>
+<h3 class="rp-toc-include" id="getsnapshot"><a href="#getsnapshot" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>getSnapshot()</h3>
+<blockquote>
+<p><strong>getSnapshot</strong>(): <a href="/dl-stream/api/interfaces/QueueSnapshot" class="rp-link"><code>QueueSnapshot</code></a></p>
+</blockquote>
+<p>Returns an immutable snapshot of the current root queue, groups, and files.</p>
+<h4 class="rp-toc-include" id="returns-8"><a href="#returns-8" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>Returns</h4>
+<p><a href="/dl-stream/api/interfaces/QueueSnapshot" class="rp-link"><code>QueueSnapshot</code></a></p>
+<hr/>
+<h3 class="rp-toc-include" id="getstatus"><a href="#getstatus" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>getStatus()</h3>
+<blockquote>
+<p><strong>getStatus</strong>(<code>targetId?</code>): <a href="/dl-stream/api/enums/DownloadStatus" class="rp-link"><code>DownloadStatus</code></a></p>
+</blockquote>
+<p>Returns the current status of the root queue, a group, or a single file.</p>
+<h4 class="rp-toc-include" id="parameters-5"><a href="#parameters-5" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>Parameters</h4>
+<h5 class="rp-toc-include" id="targetid-1"><a href="#targetid-1" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>targetId?</h5>
+<p><code>string</code></p>
+<h4 class="rp-toc-include" id="returns-9"><a href="#returns-9" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>Returns</h4>
+<p><a href="/dl-stream/api/enums/DownloadStatus" class="rp-link"><code>DownloadStatus</code></a></p>
+<hr/>
+<h3 class="rp-toc-include" id="oncomplete"><a href="#oncomplete" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>onComplete()</h3>
+<blockquote>
+<p><strong>onComplete</strong>(<code>callback</code>): () =&gt; <code>void</code></p>
+</blockquote>
+<h4 class="rp-toc-include" id="parameters-6"><a href="#parameters-6" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>Parameters</h4>
+<h5 class="rp-toc-include" id="callback"><a href="#callback" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>callback</h5>
+<p>() =&gt; <code>void</code></p>
+<h4 class="rp-toc-include" id="returns-10"><a href="#returns-10" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>Returns</h4>
+<p>() =&gt; <code>void</code></p>
+<hr/>
+<h3 class="rp-toc-include" id="onerror"><a href="#onerror" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>onError()</h3>
+<blockquote>
+<p><strong>onError</strong>(<code>callback</code>): () =&gt; <code>void</code></p>
+</blockquote>
+<h4 class="rp-toc-include" id="parameters-7"><a href="#parameters-7" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>Parameters</h4>
+<h5 class="rp-toc-include" id="callback-1"><a href="#callback-1" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>callback</h5>
+<p>(<code>event</code>) =&gt; <code>void</code></p>
+<h4 class="rp-toc-include" id="returns-11"><a href="#returns-11" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>Returns</h4>
+<p>() =&gt; <code>void</code></p>
+<hr/>
+<h3 class="rp-toc-include" id="onprogress"><a href="#onprogress" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>onProgress()</h3>
+<blockquote>
+<p><strong>onProgress</strong>(<code>callback</code>): () =&gt; <code>void</code></p>
+</blockquote>
+<h4 class="rp-toc-include" id="parameters-8"><a href="#parameters-8" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>Parameters</h4>
+<h5 class="rp-toc-include" id="callback-2"><a href="#callback-2" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>callback</h5>
+<p>(<code>progress</code>) =&gt; <code>void</code></p>
+<h4 class="rp-toc-include" id="returns-12"><a href="#returns-12" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>Returns</h4>
+<p>() =&gt; <code>void</code></p>
+<hr/>
+<h3 class="rp-toc-include" id="onretry"><a href="#onretry" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>onRetry()</h3>
+<blockquote>
+<p><strong>onRetry</strong>(<code>callback</code>): () =&gt; <code>void</code></p>
+</blockquote>
+<h4 class="rp-toc-include" id="parameters-9"><a href="#parameters-9" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>Parameters</h4>
+<h5 class="rp-toc-include" id="callback-3"><a href="#callback-3" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>callback</h5>
+<p>(<code>event</code>) =&gt; <code>void</code></p>
+<h4 class="rp-toc-include" id="returns-13"><a href="#returns-13" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>Returns</h4>
+<p>() =&gt; <code>void</code></p>
+<hr/>
+<h3 class="rp-toc-include" id="onstatuschange"><a href="#onstatuschange" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>onStatusChange()</h3>
+<blockquote>
+<p><strong>onStatusChange</strong>(<code>callback</code>): () =&gt; <code>void</code></p>
+</blockquote>
+<h4 class="rp-toc-include" id="parameters-10"><a href="#parameters-10" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>Parameters</h4>
+<h5 class="rp-toc-include" id="callback-4"><a href="#callback-4" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>callback</h5>
+<p>(<code>event</code>) =&gt; <code>void</code></p>
+<h4 class="rp-toc-include" id="returns-14"><a href="#returns-14" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>Returns</h4>
+<p>() =&gt; <code>void</code></p>
+<hr/>
+<h3 class="rp-toc-include" id="onwarning"><a href="#onwarning" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>onWarning()</h3>
+<blockquote>
+<p><strong>onWarning</strong>(<code>callback</code>): () =&gt; <code>void</code></p>
+</blockquote>
+<h4 class="rp-toc-include" id="parameters-11"><a href="#parameters-11" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>Parameters</h4>
+<h5 class="rp-toc-include" id="callback-5"><a href="#callback-5" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>callback</h5>
+<p>(<code>event</code>) =&gt; <code>void</code></p>
+<h4 class="rp-toc-include" id="returns-15"><a href="#returns-15" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>Returns</h4>
+<p>() =&gt; <code>void</code></p>
+<hr/>
+<h3 class="rp-toc-include" id="pause"><a href="#pause" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>pause()</h3>
+<blockquote>
+<p><strong>pause</strong>(<code>targetId?</code>): <code>void</code></p>
+</blockquote>
+<p>Pauses globally, a group, or a single file, aborting active streams immediately.</p>
+<h4 class="rp-toc-include" id="parameters-12"><a href="#parameters-12" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>Parameters</h4>
+<h5 class="rp-toc-include" id="targetid-2"><a href="#targetid-2" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>targetId?</h5>
+<p><code>string</code></p>
+<h4 class="rp-toc-include" id="returns-16"><a href="#returns-16" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>Returns</h4>
+<p><code>void</code></p>
+<hr/>
+<h3 class="rp-toc-include" id="remove"><a href="#remove" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>remove()</h3>
+<blockquote>
+<p><strong>remove</strong>(<code>targetId</code>): <code>void</code></p>
+</blockquote>
+<p>Removes a file or group from memory (canceling it first if non-terminal).</p>
+<h4 class="rp-toc-include" id="parameters-13"><a href="#parameters-13" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>Parameters</h4>
+<h5 class="rp-toc-include" id="targetid-3"><a href="#targetid-3" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>targetId</h5>
+<p><code>string</code></p>
+<h4 class="rp-toc-include" id="returns-17"><a href="#returns-17" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>Returns</h4>
+<p><code>void</code></p>
+<hr/>
+<h3 class="rp-toc-include" id="restore"><a href="#restore" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>restore()</h3>
+<blockquote>
+<p><strong>restore</strong>(): <code>Promise</code>&lt;<a href="/dl-stream/api/interfaces/RestoreResult" class="rp-link"><code>RestoreResult</code></a>&gt;</p>
+</blockquote>
+<p>Restores groups and files from the configured <code>StateStore</code>, converting previously
+<code>&quot;downloading&quot;</code> items to <code>&quot;paused&quot;</code> and reconciling <code>.part</code> sizes from disk.</p>
+<h4 class="rp-toc-include" id="returns-18"><a href="#returns-18" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>Returns</h4>
+<p><code>Promise</code>&lt;<a href="/dl-stream/api/interfaces/RestoreResult" class="rp-link"><code>RestoreResult</code></a>&gt;</p>
+<hr/>
+<h3 class="rp-toc-include" id="resume"><a href="#resume" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>resume()</h3>
+<blockquote>
+<p><strong>resume</strong>(<code>targetId?</code>): <code>void</code></p>
+</blockquote>
+<p>Alias for <code>start()</code> to resume paused queues, groups, or files.</p>
+<h4 class="rp-toc-include" id="parameters-14"><a href="#parameters-14" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>Parameters</h4>
+<h5 class="rp-toc-include" id="targetid-4"><a href="#targetid-4" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>targetId?</h5>
+<p><code>string</code></p>
+<h4 class="rp-toc-include" id="returns-19"><a href="#returns-19" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>Returns</h4>
+<p><code>void</code></p>
+<hr/>
+<h3 class="rp-toc-include" id="retry"><a href="#retry" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>retry()</h3>
+<blockquote>
+<p><strong>retry</strong>(<code>targetId?</code>): <code>void</code></p>
+</blockquote>
+<p>Re-enqueues failed downloads globally, for a group, or for a single file keeping the same IDs.</p>
+<h4 class="rp-toc-include" id="parameters-15"><a href="#parameters-15" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>Parameters</h4>
+<h5 class="rp-toc-include" id="targetid-5"><a href="#targetid-5" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>targetId?</h5>
+<p><code>string</code></p>
+<h4 class="rp-toc-include" id="returns-20"><a href="#returns-20" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>Returns</h4>
+<p><code>void</code></p>
+<hr/>
+<h3 class="rp-toc-include" id="setconcurrency"><a href="#setconcurrency" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>setConcurrency()</h3>
+<blockquote>
+<p><strong>setConcurrency</strong>(<code>concurrency</code>, <code>groupId?</code>): <code>void</code></p>
+</blockquote>
+<p>Updates concurrency dynamically at runtime for the root queue or a specific group.</p>
+<h4 class="rp-toc-include" id="parameters-16"><a href="#parameters-16" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>Parameters</h4>
+<h5 class="rp-toc-include" id="concurrency"><a href="#concurrency" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>concurrency</h5>
+<p><code>number</code></p>
+<h5 class="rp-toc-include" id="groupid-1"><a href="#groupid-1" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>groupId?</h5>
+<p><code>string</code></p>
+<h4 class="rp-toc-include" id="returns-21"><a href="#returns-21" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>Returns</h4>
+<p><code>void</code></p>
+<hr/>
+<h3 class="rp-toc-include" id="start"><a href="#start" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>start()</h3>
+<blockquote>
+<p><strong>start</strong>(<code>targetId?</code>): <code>void</code></p>
+</blockquote>
+<p>Starts or resumes processing globally, for a group, or for a single file.</p>
+<h4 class="rp-toc-include" id="parameters-17"><a href="#parameters-17" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>Parameters</h4>
+<h5 class="rp-toc-include" id="targetid-6"><a href="#targetid-6" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>targetId?</h5>
+<p><code>string</code></p>
+<h4 class="rp-toc-include" id="returns-22"><a href="#returns-22" class="rp-header-anchor rp-link" aria-hidden="true" tabindex="-1">#</a>Returns</h4>
+<p><code>void</code></p><!--/$--></div><footer class="rp-doc-footer"><div class="rp-doc-footer__edit"><a href="https://github.com/heliomarpm/dl-stream/tree/main/docs/api/classes/DownloadManager.md" target="_blank" rel="noopener noreferrer" class="rp-edit-link rp-link">Edit this page</a></div><div class="rp-doc-footer__divider"></div><div class="rp-prev-next-page"><div class="rp-prev-next-page__placeholder"></div><div class="rp-prev-next-page__placeholder"></div></div></footer></main></div><aside class="rp-doc-layout__outline rp-scrollbar"><div class="rp-outline"><div class="rp-outline__title">ON THIS PAGE<svg width="14" height="14" class="rp-progress-circle"><circle cx="7" cy="7" r="6" stroke-linecap="round" fill="none" stroke="var(--rp-c-divider-light)" stroke-width="2"></circle><circle cx="7" cy="7" r="6" stroke-linecap="round" fill="none" stroke="var(--rp-c-brand)" stroke-width="2" stroke-dasharray="37.69911184307752" stroke-dashoffset="37.69911184307752" transform="rotate(-90 7 7)" style="transition:stroke-dashoffset 0.3s"></circle></svg></div><nav class="rp-outline__toc rp-scrollbar"><a href="#constructors" class="rp-toc-item rp-link" title="Constructors" style="padding-left:0" data-depth="0"><span class="rp-toc-item__text rp-doc">Constructors</span></a><a href="#constructor" class="rp-toc-item rp-link" title="Constructor" style="padding-left:12px" data-depth="1"><span class="rp-toc-item__text rp-doc">Constructor</span></a><a href="#parameters" class="rp-toc-item rp-link" title="Parameters" style="padding-left:24px" data-depth="2"><span class="rp-toc-item__text rp-doc">Parameters</span></a><a href="#returns" class="rp-toc-item rp-link" title="Returns" style="padding-left:24px" data-depth="2"><span class="rp-toc-item__text rp-doc">Returns</span></a><a href="#methods" class="rp-toc-item rp-link" title="Methods" style="padding-left:0" data-depth="0"><span class="rp-toc-item__text rp-doc">Methods</span></a><a href="#addfile" class="rp-toc-item rp-link" title="addFile()" style="padding-left:12px" data-depth="1"><span class="rp-toc-item__text rp-doc">addFile()</span></a><a href="#parameters-1" class="rp-toc-item rp-link" title="Parameters" style="padding-left:24px" data-depth="2"><span class="rp-toc-item__text rp-doc">Parameters</span></a><a href="#returns-1" class="rp-toc-item rp-link" title="Returns" style="padding-left:24px" data-depth="2"><span class="rp-toc-item__text rp-doc">Returns</span></a><a href="#addfiletogroup" class="rp-toc-item rp-link" title="addFileToGroup()" style="padding-left:12px" data-depth="1"><span class="rp-toc-item__text rp-doc">addFileToGroup()</span></a><a href="#parameters-2" class="rp-toc-item rp-link" title="Parameters" style="padding-left:24px" data-depth="2"><span class="rp-toc-item__text rp-doc">Parameters</span></a><a href="#returns-2" class="rp-toc-item rp-link" title="Returns" style="padding-left:24px" data-depth="2"><span class="rp-toc-item__text rp-doc">Returns</span></a><a href="#addgroup" class="rp-toc-item rp-link" title="addGroup()" style="padding-left:12px" data-depth="1"><span class="rp-toc-item__text rp-doc">addGroup()</span></a><a href="#parameters-3" class="rp-toc-item rp-link" title="Parameters" style="padding-left:24px" data-depth="2"><span class="rp-toc-item__text rp-doc">Parameters</span></a><a href="#returns-3" class="rp-toc-item rp-link" title="Returns" style="padding-left:24px" data-depth="2"><span class="rp-toc-item__text rp-doc">Returns</span></a><a href="#cancel" class="rp-toc-item rp-link" title="cancel()" style="padding-left:12px" data-depth="1"><span class="rp-toc-item__text rp-doc">cancel()</span></a><a href="#parameters-4" class="rp-toc-item rp-link" title="Parameters" style="padding-left:24px" data-depth="2"><span class="rp-toc-item__text rp-doc">Parameters</span></a><a href="#returns-4" class="rp-toc-item rp-link" title="Returns" style="padding-left:24px" data-depth="2"><span class="rp-toc-item__text rp-doc">Returns</span></a><a href="#clearcompleted" class="rp-toc-item rp-link" title="clearCompleted()" style="padding-left:12px" data-depth="1"><span class="rp-toc-item__text rp-doc">clearCompleted()</span></a><a href="#returns-5" class="rp-toc-item rp-link" title="Returns" style="padding-left:24px" data-depth="2"><span class="rp-toc-item__text rp-doc">Returns</span></a><a href="#close" class="rp-toc-item rp-link" title="close()" style="padding-left:12px" data-depth="1"><span class="rp-toc-item__text rp-doc">close()</span></a><a href="#returns-6" class="rp-toc-item rp-link" title="Returns" style="padding-left:24px" data-depth="2"><span class="rp-toc-item__text rp-doc">Returns</span></a><a href="#flush" class="rp-toc-item rp-link" title="flush()" style="padding-left:12px" data-depth="1"><span class="rp-toc-item__text rp-doc">flush()</span></a><a href="#returns-7" class="rp-toc-item rp-link" title="Returns" style="padding-left:24px" data-depth="2"><span class="rp-toc-item__text rp-doc">Returns</span></a><a href="#getsnapshot" class="rp-toc-item rp-link" title="getSnapshot()" style="padding-left:12px" data-depth="1"><span class="rp-toc-item__text rp-doc">getSnapshot()</span></a><a href="#returns-8" class="rp-toc-item rp-link" title="Returns" style="padding-left:24px" data-depth="2"><span class="rp-toc-item__text rp-doc">Returns</span></a><a href="#getstatus" class="rp-toc-item rp-link" title="getStatus()" style="padding-left:12px" data-depth="1"><span class="rp-toc-item__text rp-doc">getStatus()</span></a><a href="#parameters-5" class="rp-toc-item rp-link" title="Parameters" style="padding-left:24px" data-depth="2"><span class="rp-toc-item__text rp-doc">Parameters</span></a><a href="#returns-9" class="rp-toc-item rp-link" title="Returns" style="padding-left:24px" data-depth="2"><span class="rp-toc-item__text rp-doc">Returns</span></a><a href="#oncomplete" class="rp-toc-item rp-link" title="onComplete()" style="padding-left:12px" data-depth="1"><span class="rp-toc-item__text rp-doc">onComplete()</span></a><a href="#parameters-6" class="rp-toc-item rp-link" title="Parameters" style="padding-left:24px" data-depth="2"><span class="rp-toc-item__text rp-doc">Parameters</span></a><a href="#returns-10" class="rp-toc-item rp-link" title="Returns" style="padding-left:24px" data-depth="2"><span class="rp-toc-item__text rp-doc">Returns</span></a><a href="#onerror" class="rp-toc-item rp-link" title="onError()" style="padding-left:12px" data-depth="1"><span class="rp-toc-item__text rp-doc">onError()</span></a><a href="#parameters-7" class="rp-toc-item rp-link" title="Parameters" style="padding-left:24px" data-depth="2"><span class="rp-toc-item__text rp-doc">Parameters</span></a><a href="#returns-11" class="rp-toc-item rp-link" title="Returns" style="padding-left:24px" data-depth="2"><span class="rp-toc-item__text rp-doc">Returns</span></a><a href="#onprogress" class="rp-toc-item rp-link" title="onProgress()" style="padding-left:12px" data-depth="1"><span class="rp-toc-item__text rp-doc">onProgress()</span></a><a href="#parameters-8" class="rp-toc-item rp-link" title="Parameters" style="padding-left:24px" data-depth="2"><span class="rp-toc-item__text rp-doc">Parameters</span></a><a href="#returns-12" class="rp-toc-item rp-link" title="Returns" style="padding-left:24px" data-depth="2"><span class="rp-toc-item__text rp-doc">Returns</span></a><a href="#onretry" class="rp-toc-item rp-link" title="onRetry()" style="padding-left:12px" data-depth="1"><span class="rp-toc-item__text rp-doc">onRetry()</span></a><a href="#parameters-9" class="rp-toc-item rp-link" title="Parameters" style="padding-left:24px" data-depth="2"><span class="rp-toc-item__text rp-doc">Parameters</span></a><a href="#returns-13" class="rp-toc-item rp-link" title="Returns" style="padding-left:24px" data-depth="2"><span class="rp-toc-item__text rp-doc">Returns</span></a><a href="#onstatuschange" class="rp-toc-item rp-link" title="onStatusChange()" style="padding-left:12px" data-depth="1"><span class="rp-toc-item__text rp-doc">onStatusChange()</span></a><a href="#parameters-10" class="rp-toc-item rp-link" title="Parameters" style="padding-left:24px" data-depth="2"><span class="rp-toc-item__text rp-doc">Parameters</span></a><a href="#returns-14" class="rp-toc-item rp-link" title="Returns" style="padding-left:24px" data-depth="2"><span class="rp-toc-item__text rp-doc">Returns</span></a><a href="#onwarning" class="rp-toc-item rp-link" title="onWarning()" style="padding-left:12px" data-depth="1"><span class="rp-toc-item__text rp-doc">onWarning()</span></a><a href="#parameters-11" class="rp-toc-item rp-link" title="Parameters" style="padding-left:24px" data-depth="2"><span class="rp-toc-item__text rp-doc">Parameters</span></a><a href="#returns-15" class="rp-toc-item rp-link" title="Returns" style="padding-left:24px" data-depth="2"><span class="rp-toc-item__text rp-doc">Returns</span></a><a href="#pause" class="rp-toc-item rp-link" title="pause()" style="padding-left:12px" data-depth="1"><span class="rp-toc-item__text rp-doc">pause()</span></a><a href="#parameters-12" class="rp-toc-item rp-link" title="Parameters" style="padding-left:24px" data-depth="2"><span class="rp-toc-item__text rp-doc">Parameters</span></a><a href="#returns-16" class="rp-toc-item rp-link" title="Returns" style="padding-left:24px" data-depth="2"><span class="rp-toc-item__text rp-doc">Returns</span></a><a href="#remove" class="rp-toc-item rp-link" title="remove()" style="padding-left:12px" data-depth="1"><span class="rp-toc-item__text rp-doc">remove()</span></a><a href="#parameters-13" class="rp-toc-item rp-link" title="Parameters" style="padding-left:24px" data-depth="2"><span class="rp-toc-item__text rp-doc">Parameters</span></a><a href="#returns-17" class="rp-toc-item rp-link" title="Returns" style="padding-left:24px" data-depth="2"><span class="rp-toc-item__text rp-doc">Returns</span></a><a href="#restore" class="rp-toc-item rp-link" title="restore()" style="padding-left:12px" data-depth="1"><span class="rp-toc-item__text rp-doc">restore()</span></a><a href="#returns-18" class="rp-toc-item rp-link" title="Returns" style="padding-left:24px" data-depth="2"><span class="rp-toc-item__text rp-doc">Returns</span></a><a href="#resume" class="rp-toc-item rp-link" title="resume()" style="padding-left:12px" data-depth="1"><span class="rp-toc-item__text rp-doc">resume()</span></a><a href="#parameters-14" class="rp-toc-item rp-link" title="Parameters" style="padding-left:24px" data-depth="2"><span class="rp-toc-item__text rp-doc">Parameters</span></a><a href="#returns-19" class="rp-toc-item rp-link" title="Returns" style="padding-left:24px" data-depth="2"><span class="rp-toc-item__text rp-doc">Returns</span></a><a href="#retry" class="rp-toc-item rp-link" title="retry()" style="padding-left:12px" data-depth="1"><span class="rp-toc-item__text rp-doc">retry()</span></a><a href="#parameters-15" class="rp-toc-item rp-link" title="Parameters" style="padding-left:24px" data-depth="2"><span class="rp-toc-item__text rp-doc">Parameters</span></a><a href="#returns-20" class="rp-toc-item rp-link" title="Returns" style="padding-left:24px" data-depth="2"><span class="rp-toc-item__text rp-doc">Returns</span></a><a href="#setconcurrency" class="rp-toc-item rp-link" title="setConcurrency()" style="padding-left:12px" data-depth="1"><span class="rp-toc-item__text rp-doc">setConcurrency()</span></a><a href="#parameters-16" class="rp-toc-item rp-link" title="Parameters" style="padding-left:24px" data-depth="2"><span class="rp-toc-item__text rp-doc">Parameters</span></a><a href="#returns-21" class="rp-toc-item rp-link" title="Returns" style="padding-left:24px" data-depth="2"><span class="rp-toc-item__text rp-doc">Returns</span></a><a href="#start" class="rp-toc-item rp-link" title="start()" style="padding-left:12px" data-depth="1"><span class="rp-toc-item__text rp-doc">start()</span></a><a href="#parameters-17" class="rp-toc-item rp-link" title="Parameters" style="padding-left:24px" data-depth="2"><span class="rp-toc-item__text rp-doc">Parameters</span></a><a href="#returns-22" class="rp-toc-item rp-link" title="Returns" style="padding-left:24px" data-depth="2"><span class="rp-toc-item__text rp-doc">Returns</span></a></nav><div class="rp-outline__divider"></div><div class="rp-outline__bottom"><a href="https://github.com/heliomarpm/dl-stream/tree/main/docs/api/classes/DownloadManager.md" target="_blank" rel="noopener noreferrer" class="rp-outline__action-row rp-edit-link rp-link"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"></path></svg><span>Edit this page</span></a></div></div></aside></div></div>
+    <div id="__rspress_modal_container"></div>
+  </body>
+</html>
