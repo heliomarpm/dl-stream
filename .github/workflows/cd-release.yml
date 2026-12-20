@@ -12,11 +12,11 @@ on:
       - '.agents/**'
       - 'docs/**'
   workflow_dispatch:
-    inputs:
-      strict-mode:
-        description: 'Validar Conventional Commits rigorosamente'
-        type: boolean
-        default: true
+    # inputs:
+    #   strict-mode:
+    #     description: 'Validar Conventional Commits rigorosamente'
+    #     type: boolean
+    #     default: true
 
 concurrency:
   group: semantic-release
@@ -29,11 +29,11 @@ permissions:
 
 jobs:
   release:
-    uses: heliomarpm/reusable-workflows/.github/workflows/cd-semantic-release.yml@main
+    uses: heliomarpm/gh-workflows/.github/workflows/cd-release.yml@main
     secrets:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     with:
-      strict-conventional-commits: ${{ inputs.strict-mode != false }}
+      # strict-conventional-commits: ${{ inputs.strict-mode != false }}
       changelog-title: |
         # 📦 Changelog
 
