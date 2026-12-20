@@ -1,7 +1,7 @@
 ---
 id: 003
 titulo: Suporte a streams HLS (.m3u8) com seleção de qualidade
-status: aprovada
+status: implementada
 versao: 0.1.0
 atualizado: 2026-12-19
 depende-de: ["001", "002"]
@@ -207,21 +207,21 @@ flowchart TD
 
 | Requisito | Critério | Teste | Tarefa |
 | :--- | :--- | :--- | :--- |
-| RF-01 | CA-01 | | T-01, T-05 |
-| RF-02 | CA-01 | | T-01 |
-| RF-03 | CA-02 | | T-01 |
-| RF-04 | CA-01 | | T-01 |
-| RF-05 | CA-03 | | T-01 |
-| RF-06 | CA-04 | | T-04 |
-| RF-07 | CA-05 | | T-04 |
-| RF-08 | CA-06 | | T-02 |
-| RF-09 | CA-04 | | T-04 |
-| RF-10 | CA-07, CA-08 | | T-03 |
-| RF-11 | CA-07 | | T-03, T-04 |
-| RF-12 | CA-04 | | T-04 |
-| RNF-01 | CA-08 | | T-03 |
-| RNF-02 | CA-08 | | T-04 |
-| RNF-03 | CA-06 | | T-02, T-04 |
+| RF-01 | CA-01 | `test/hls.test.ts` (CA-01) | T-01, T-05 |
+| RF-02 | CA-01 | `test/hls.test.ts` (CA-01) | T-01 |
+| RF-03 | CA-02 | `test/hls.test.ts` (CA-02) | T-01 |
+| RF-04 | CA-01 | `test/hls.test.ts` (CA-01) | T-01 |
+| RF-05 | CA-03 | `test/hls.test.ts` (CA-03) | T-01 |
+| RF-06 | CA-04 | `test/hls.test.ts` (CA-04) | T-04 |
+| RF-07 | CA-05 | `test/hls.test.ts` (CA-05) | T-04 |
+| RF-08 | CA-06 | `test/hls.test.ts` (CA-06) | T-02 |
+| RF-09 | CA-04 | `test/hls.test.ts` (CA-04) | T-04 |
+| RF-10 | CA-07, CA-08 | `test/hls.test.ts` (CA-07, CA-08) | T-03 |
+| RF-11 | CA-07 | `test/hls.test.ts` (CA-07) | T-03, T-04 |
+| RF-12 | CA-04 | `test/hls.test.ts` (CA-04) | T-04 |
+| RNF-01 | CA-08 | `test/hls.test.ts` (CA-08) | T-03 |
+| RNF-02 | CA-08 | `test/hls.test.ts` (CA-08) | T-04 |
+| RNF-03 | CA-06 | `test/hls.test.ts` (CA-06) | T-02, T-04 |
 
 ## 12. Glossário
 
@@ -236,3 +236,4 @@ flowchart TD
 | :--- | :--- | :--- | :--- |
 | 0.1.0 | 2026-12-19 | criação | Primeira versão da especificação (rascunho) |
 | 0.1.0 | 2026-12-19 | aprovação | Especificação aprovada pelo usuário |
+| 0.1.0 | 2026-12-19 | implementação | Implementada (T-025..T-029); 63/63 testes, typecheck, build e Biome verdes |

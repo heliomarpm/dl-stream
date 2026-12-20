@@ -88,6 +88,56 @@ downloadManager.pause(fileId);
 downloadManager.resume(fileId);
 ```
 
+### Persistent Resume (`JsonFileStore` + `restore()`)
+
+```ts
+import DownloadManager, { JsonFileStore } from "@heliomarpm/dl-stream";
+
+const store = new JsonFileStore("./.dl-state.json");
+const dm = new DownloadManager({
+  concurrency: 2,
+  persistence: {
+    store,
+    flushIntervalMs: 1000,
+    onResumeUnsupported: "restart", // or "fail"
+    persistHeaders: false, // omits Authorization, Cookie, Proxy-Authorization
+  },
+});
+
+// After process or computer restart:
+const result = await dm.restore();
+console.log(`Restored ${result.restoredFiles} files (${result.reconciledFiles} reconciled from disk)`);
+
+dm.resume();
+// Later, before exiting:
+await dm.close();
+```
+
+### HLS (`.m3u8`) & Quality Selection
+
+```ts
+import DownloadManager, { inspectHls } from "@heliomarpm/dl-stream";
+
+const info = await inspectHls("https://cdn.example.com/master.m3u8");
+console.log(info.variants, info.audioTracks);
+
+const dm = new DownloadManager({ concurrency: 1 });
+dm.addFile({
+  url: "https://cdn.example.com/master.m3u8",
+  directory: "./downloads",
+  fileName: "video.m3u8",
+  hls: {
+    quality: { height: 1080 }, // "highest" | "lowest" | { height?, maxBandwidth? } | fn
+    audioLanguage: "pt",
+    segmentConcurrency: 4,
+    remux: "auto", // "auto" | "never" | "always" (uses optional ffmpeg with -c copy)
+    demuxedWithoutFfmpeg: "fail", // "fail" | "separate"
+  },
+});
+
+dm.start();
+```
+
 ## API
 
 ### Main functionalities
@@ -95,7 +145,9 @@ downloadManager.resume(fileId);
 - Unified 2-level queue (`DownloadManager`) managing standalone files and groups with stable IDs (`crypto.randomUUID()` or caller-provided).
 - Dynamic concurrency control at both root level and per-group via `setConcurrency(n, groupId?)`.
 - Granular lifecycle control (`start`, `pause`, `resume`, `cancel`) globally, per group, or per file, with immediate stream abort via `AbortController`.
-- Automatic retry with exponential backoff (`retry` event), `Content-Disposition` filename resolution/sanitization, and `conflictPolicy` (`overwrite | rename | skip`).
+- Persistent resume across restarts via pluggable `StateStore` / atomic `JsonFileStore`, `.part` files, and HTTP `Range`/`If-Range` (`206 Partial Content`).
+- Native VOD HLS (`.m3u8`) parser, `inspectHls()`, quality selection, concurrent resumable segment queue, `AES-128` decryption (`node:crypto`), and optional `ffmpeg` remux (`spawn` without shell, `-c copy`).
+- Automatic retry with exponential backoff (`retry` event), `Content-Disposition` filename resolution/sanitization, `conflictPolicy` (`overwrite | rename | skip`), `DownloadStatus.PARTIAL`, and `QueueSummary`.
 - Streams HTTP responses directly to disk using native `fetch`, `Readable.fromWeb`, and `node:stream/promises` `pipeline`.
 - Emits typed events: `progress`, `statusChange`, `retry`, `warning`, `error`, and `complete`.
 
@@ -108,18 +160,21 @@ downloadManager.resume(fileId);
 - `setConcurrency(concurrency: number, groupId?: string): void`: Updates root or group concurrency dynamically.
 - `start(targetId?: string)` / `resume(targetId?: string)`: Starts or resumes globally, for a group, or for a single file.
 - `pause(targetId?: string)`: Pauses globally, a group, or a single file, aborting active streams immediately.
-- `cancel(targetId?: string)`: Cancels globally, a group, or a single file, aborting active streams and clearing pending items.
+- `cancel(targetId?: string)`: Cancels globally, a group, or a single file, aborting active streams and clearing pending items / `.part` / HLS temp directories.
+- `restore(): Promise<RestoreResult>`: Restores persisted groups and files from `StateStore`, reconciling `.part` sizes from disk.
+- `flush(): Promise<void>`: Forces immediate persistence of pending state changes.
+- `close(): Promise<void>`: Pauses active streams, clears debounce timers, and flushes state.
 - `getStatus(targetId?: string): DownloadStatus`: Returns the status of the root queue, a group, or a file.
-- `getSnapshot(): QueueSnapshot`: Returns an immutable snapshot of the queue state.
+- `getSnapshot(): QueueSnapshot`: Returns an immutable snapshot of the queue state including `summary` (`QueueSummary`).
 - `onProgress`, `onStatusChange`, `onRetry`, `onWarning`, `onError`, `onComplete`: Event subscription methods.
 
 ### Exports
 
 - Default & Named: `DownloadManager`
-- Classes: `DownloadError`, `TaskQueue`
-- Enum: `DownloadStatus`
-- Utilities: `FileHelper`, `SpeedFormatter`, `ConsoleLog`
-- Types: `ConflictPolicy`, `DownloadErrorCode`, `DownloadFileInput`, `DownloadGroupInput`, `DownloadItem`, `DownloadManagerOptions`, `DownloadProgress`, `DownloadRequestOptions`, `ErrorEvent`, `FileSnapshot`, `GroupSnapshot`, `QueueSnapshot`, `RetryEvent`, `RetryOptions`, `StatusChangeEvent`, `WarningEvent`
+- Classes: `DownloadError`, `TaskQueue`, `JsonFileStore`, `HlsController`, `HlsDecryptor`
+- Functions & Helpers: `inspectHls`, `isHlsUrl`, `isHlsContentType`, `HlsParser`, `FfmpegRemuxer`, `sanitizePersistedOptions`, `FileHelper`, `SpeedFormatter`, `ConsoleLog`
+- Enum: `DownloadStatus` (`queued`, `downloading`, `paused`, `completed`, `partial`, `failed`, `canceled`)
+- Types: `ConflictPolicy`, `DownloadErrorCode`, `DownloadFileInput`, `DownloadGroupInput`, `DownloadItem`, `DownloadManagerOptions`, `DownloadProgress`, `DownloadRequestOptions`, `ErrorEvent`, `FileSnapshot`, `GroupSnapshot`, `HlsAudioTrack`, `HlsByteRange`, `HlsInspectionResult`, `HlsKeyInfo`, `HlsMapInfo`, `HlsMasterPlaylist`, `HlsMediaPlaylist`, `HlsOptions`, `HlsPersistedMetadata`, `HlsQualitySelector`, `HlsSegment`, `HlsVariant`, `PersistedFileEntry`, `PersistedGroupEntry`, `PersistedQueueState`, `PersistenceOptions`, `QueueSnapshot`, `QueueSummary`, `RestoreResult`, `ResumeUnsupportedPolicy`, `RetryEvent`, `RetryOptions`, `StateStore`, `StatusChangeEvent`, `WarningEvent`
 
 ## 📦 Project Scripts
 

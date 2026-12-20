@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { promises as fsPromises } from "node:fs";
 
+import { HlsController, type HlsOptions, type HlsPersistedMetadata, isHlsUrl } from "../hls";
 import { Controller } from "./Controller";
 import { DownloadError } from "./errors";
 import type {
@@ -34,6 +35,7 @@ interface InternalFileEntry {
 	options?: DownloadFileInput["options"];
 	conflictPolicy: ConflictPolicy;
 	retry?: RetryOptions;
+	hls?: HlsOptions;
 	status: DownloadStatus;
 	downloadedBytes: number;
 	totalBytes: number;
@@ -189,6 +191,18 @@ class DownloadManager {
 		void this.flush();
 	}
 
+	private async removeHlsTempDirSafely(metadata?: Record<string, unknown>): Promise<void> {
+		const hlsMeta = metadata?.hls as Partial<HlsPersistedMetadata> | undefined;
+		if (!hlsMeta?.tempDir) {
+			return;
+		}
+		try {
+			await fsPromises.rm(hlsMeta.tempDir, { recursive: true, force: true });
+		} catch {
+			// Best-effort cleanup
+		}
+	}
+
 	private async removePartFileSafely(partPath?: string): Promise<void> {
 		if (!partPath) {
 			return;
@@ -265,6 +279,7 @@ class DownloadManager {
 			options: input.options,
 			conflictPolicy: input.conflictPolicy ?? this.defaultConflictPolicy,
 			retry: input.retry ?? this.defaultRetry,
+			hls: input.hls,
 			status: DownloadStatus.QUEUED,
 			downloadedBytes: 0,
 			totalBytes: 0,
@@ -375,44 +390,85 @@ class DownloadManager {
 		const signal = userSignal ? AbortSignal.any([userSignal, abortController.signal]) : abortController.signal;
 
 		try {
-			const controller = new Controller(this.displayLog);
-			controller.onProgress((progress: DownloadProgress) => {
-				file.fileName = progress.fileName;
-				file.downloadedBytes = progress.downloadedBytes;
-				file.totalBytes = progress.totalBytes;
-				this.schedulePersist();
-				this.events.emit("progress", { ...progress, fileId: file.id, groupId: file.groupId });
-			});
-			controller.onMetadata((meta) => {
-				file.fileName = meta.fileName;
-				file.partPath = meta.partPath;
-				file.totalBytes = meta.totalBytes;
-				file.etag = meta.etag;
-				file.lastModified = meta.lastModified;
-				this.persistImmediately();
-			});
-			controller.onRetry((event: RetryEvent) => {
-				this.events.emit("retry", { ...event, fileId: file.id, groupId: file.groupId });
-			});
-			controller.onWarning((event: WarningEvent) => {
-				this.events.emit("warning", { ...event, fileId: file.id, groupId: file.groupId });
-			});
+			const shouldUseHls = Boolean(file.hls) || isHlsUrl(file.url);
+			let result: {
+				fileName: string;
+				fullPath: string;
+				downloadedBytes: number;
+				totalBytes: number;
+				etag?: string;
+				lastModified?: string;
+			};
 
-			const result = await controller.downloadFile({
-				id: file.id,
-				groupId: file.groupId,
-				url: file.url,
-				directory: file.directory,
-				fileName: file.fileName,
-				partPath: file.partPath,
-				resumeOffset: file.downloadedBytes,
-				etag: file.etag,
-				lastModified: file.lastModified,
-				onResumeUnsupported: this.persistence?.onResumeUnsupported,
-				options: { ...file.options, signal },
-				conflictPolicy: file.conflictPolicy,
-				retry: file.retry,
-			});
+			if (shouldUseHls) {
+				const hlsController = new HlsController();
+				hlsController.onProgress((progress: DownloadProgress) => {
+					file.fileName = progress.fileName;
+					file.downloadedBytes = progress.downloadedBytes;
+					file.totalBytes = progress.totalBytes;
+					this.schedulePersist();
+					this.events.emit("progress", { ...progress, fileId: file.id, groupId: file.groupId });
+				});
+				hlsController.onWarning((event: WarningEvent) => {
+					this.events.emit("warning", { ...event, fileId: file.id, groupId: file.groupId });
+				});
+				hlsController.onHlsMetadata((hlsMeta: HlsPersistedMetadata) => {
+					file.metadata = { ...file.metadata, hls: hlsMeta };
+					this.persistImmediately();
+				});
+
+				result = await hlsController.downloadHls({
+					id: file.id,
+					groupId: file.groupId,
+					url: file.url,
+					directory: file.directory,
+					fileName: file.fileName,
+					options: { ...file.options, signal },
+					conflictPolicy: file.conflictPolicy,
+					retry: file.retry,
+					hls: file.hls,
+					persistedHls: file.metadata?.hls as HlsPersistedMetadata | undefined,
+				});
+			} else {
+				const controller = new Controller(this.displayLog);
+				controller.onProgress((progress: DownloadProgress) => {
+					file.fileName = progress.fileName;
+					file.downloadedBytes = progress.downloadedBytes;
+					file.totalBytes = progress.totalBytes;
+					this.schedulePersist();
+					this.events.emit("progress", { ...progress, fileId: file.id, groupId: file.groupId });
+				});
+				controller.onMetadata((meta) => {
+					file.fileName = meta.fileName;
+					file.partPath = meta.partPath;
+					file.totalBytes = meta.totalBytes;
+					file.etag = meta.etag;
+					file.lastModified = meta.lastModified;
+					this.persistImmediately();
+				});
+				controller.onRetry((event: RetryEvent) => {
+					this.events.emit("retry", { ...event, fileId: file.id, groupId: file.groupId });
+				});
+				controller.onWarning((event: WarningEvent) => {
+					this.events.emit("warning", { ...event, fileId: file.id, groupId: file.groupId });
+				});
+
+				result = await controller.downloadFile({
+					id: file.id,
+					groupId: file.groupId,
+					url: file.url,
+					directory: file.directory,
+					fileName: file.fileName,
+					partPath: file.partPath,
+					resumeOffset: file.downloadedBytes,
+					etag: file.etag,
+					lastModified: file.lastModified,
+					onResumeUnsupported: this.persistence?.onResumeUnsupported,
+					options: { ...file.options, signal },
+					conflictPolicy: file.conflictPolicy,
+					retry: file.retry,
+				});
+			}
 
 			if (abortRecord.reason === "paused") {
 				if (this.files.get(fileId)?.status === DownloadStatus.DOWNLOADING) {
@@ -849,6 +905,7 @@ class DownloadManager {
 				if (!isTerminalStatus(file.status)) {
 					this.setFileStatus(file, DownloadStatus.CANCELED);
 					void this.removePartFileSafely(file.partPath);
+					void this.removeHlsTempDirSafely(file.metadata);
 					file.partPath = undefined;
 				}
 			}
@@ -873,6 +930,7 @@ class DownloadManager {
 				if (file && !isTerminalStatus(file.status)) {
 					this.setFileStatus(file, DownloadStatus.CANCELED);
 					void this.removePartFileSafely(file.partPath);
+					void this.removeHlsTempDirSafely(file.metadata);
 					file.partPath = undefined;
 				}
 			}
@@ -905,6 +963,7 @@ class DownloadManager {
 			file.partPath = undefined;
 			this.setFileStatus(file, DownloadStatus.CANCELED);
 			void this.removePartFileSafely(partPathToRemove);
+			void this.removeHlsTempDirSafely(file.metadata);
 
 			if (file.groupId) {
 				const parentGroup = this.groups.get(file.groupId);

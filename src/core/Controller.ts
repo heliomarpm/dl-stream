@@ -210,7 +210,7 @@ class Controller {
 		const onResumeUnsupported = item.onResumeUnsupported ?? "restart";
 
 		const diskPartSize = await getExistingFileSize(item.partPath);
-		let activeOffset = diskPartSize > 0 ? diskPartSize : 0;
+		let activeOffset = Math.max(diskPartSize, 0);
 		let expectedEtag = item.etag;
 		let expectedLastModified = item.lastModified;
 

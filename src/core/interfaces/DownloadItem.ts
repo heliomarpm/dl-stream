@@ -1,3 +1,4 @@
+import type { HlsOptions } from "../../hls/types";
 import type { PersistenceOptions } from "../persistence";
 import type { ConflictPolicy, DownloadStatus } from "../types";
 
@@ -38,6 +39,7 @@ export interface DownloadFileInput {
 	options?: DownloadRequestOptions;
 	conflictPolicy?: ConflictPolicy;
 	retry?: RetryOptions;
+	hls?: HlsOptions;
 }
 
 export interface DownloadGroupInput {

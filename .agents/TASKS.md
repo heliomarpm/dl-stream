@@ -1,7 +1,7 @@
 # Tarefas do Projeto
 
 > **Meta:** implementação das Specs 001 (fila unificada e controle granular), 002 (pausa/retomada persistente) e 003 (HLS/.m3u8) no `@heliomarpm/dl-stream`\
-> **Organização:** Prioridade simples | **Status:** em desenvolvimento | **Progresso:** 22/28 (78%) | **WIP:** 0/2 | **Atualizado em:** 2026-12-19
+> **Organização:** Prioridade simples | **Status:** em desenvolvimento | **Progresso:** 27/28 (96%) | **WIP:** 0/2 | **Atualizado em:** 2026-12-19
 
 ## Em progresso
 
@@ -23,26 +23,7 @@
 
 ### Média Prioridade
 
-- [ ] **T-025 · P2 · Implementar `HlsParser` (Master/Media Playlist VOD) e `inspectHls`**
-  - Origem: spec 003 / T-01 | Dep.: T-019
-  - Ref: [003-suporte-hls-m3u8.md](./specs/003-suporte-hls-m3u8.md), [src/hls/](../src/hls/)
-  - DoD: parseia Master/Media Playlists VOD, rejeita live/DRM/inválida com códigos padronizados, ordena variantes por `bandwidth` e resolve `HlsQualitySelector` (`CA-01`, `CA-02`, `CA-03`).
-- [ ] **T-026 · P2 · Implementar `HlsDecryptor` (`aes-128-cbc` + cache de chaves em memória)**
-  - Origem: spec 003 / T-02 | Dep.: T-025
-  - Ref: [003-suporte-hls-m3u8.md](./specs/003-suporte-hls-m3u8.md), [src/hls/](../src/hls/)
-  - DoD: decripta segmentos `AES-128` via `node:crypto` com IV explícito ou sequência big-endian e não persiste chaves no `StateStore` (`CA-06`).
-- [ ] **T-027 · P2 · Implementar `FfmpegRemuxer` (`spawn` sem shell, `-c copy`, detecção de binário)**
-  - Origem: spec 003 / T-03 | Dep.: T-025
-  - Ref: [003-suporte-hls-m3u8.md](./specs/003-suporte-hls-m3u8.md), [src/hls/](../src/hls/)
-  - DoD: executa `ffmpeg` via `spawn(..., { shell: false })` com `-c copy`, detecta ausência do binário e trata `FFMPEG_NOT_FOUND` / `FFMPEG_REMUX_FAILED` (`CA-07`, `CA-08`).
-- [ ] **T-028 · P2 · Implementar `HlsController` com fila de segmentos retomável, concatenação e limpeza de temp**
-  - Origem: spec 003 / T-04 | Dep.: T-024, T-026, T-027
-  - Ref: [003-suporte-hls-m3u8.md](./specs/003-suporte-hls-m3u8.md), [src/hls/](../src/hls/)
-  - DoD: baixa segmentos com `segmentConcurrency`, retoma pulando segmentos já concluídos em `metadata.hls`, concatena muxed ou aplica `demuxedWithoutFfmpeg` e remove pasta temporária ao concluir (`CA-04`, `CA-05`, `CA-07`, `CA-08`).
-- [ ] **T-029 · P2 · Integrar detecção HLS em `DownloadManager`/`Controller`, exportar em `src/index.ts` e cobrir `CA-01`..`CA-08`**
-  - Origem: spec 003 / T-05 | Dep.: T-028
-  - Ref: [003-suporte-hls-m3u8.md](./specs/003-suporte-hls-m3u8.md), [index.ts](../src/index.ts)
-  - DoD: detecção por `.m3u8`/`Content-Type` integrada, `inspectHls` e tipos exportados em `src/index.ts`, testes cobrindo `CA-01`..`CA-08`, `typecheck`, `build` e `biome check` verdes.
+(nenhuma)
 
 ### Baixa Prioridade
 
@@ -55,6 +36,27 @@
 (nenhum)
 
 ## Concluídas recentemente
+
+- [x] **T-029 · P2 · Integrar detecção HLS em `DownloadManager`/`Controller`, exportar em `src/index.ts` e cobrir `CA-01`..`CA-08`** (2026-12-19)
+  - Origem: spec 003 / T-05 | Dep.: T-028
+  - Arquivos: [DownloadManager.ts](../src/core/DownloadManager.ts), [src/index.ts](../src/index.ts), [src/hls/index.ts](../src/hls/index.ts), [test/hls.test.ts](../test/hls.test.ts)
+  - Evidência: `npm run typecheck` (exit 0), `npm run build` (exit 0), `npm test` (6/6 suites, 63/63 testes passaram) e `npx biome check --write src test/hls.test.ts` (exit 0, 0 erros).
+- [x] **T-028 · P2 · Implementar `HlsController` com fila de segmentos retomável, concatenação e limpeza de temp** (2026-12-19)
+  - Origem: spec 003 / T-04 | Dep.: T-024, T-026, T-027
+  - Arquivos: [HlsController.ts](../src/hls/HlsController.ts)
+  - Evidência: `CA-04`, `CA-05`, `CA-07` e `CA-08` verdes em `test/hls.test.ts`.
+- [x] **T-027 · P2 · Implementar `FfmpegRemuxer` (`spawn` sem shell, `-c copy`, detecção de binário)** (2026-12-19)
+  - Origem: spec 003 / T-03 | Dep.: T-025
+  - Arquivos: [FfmpegRemuxer.ts](../src/hls/FfmpegRemuxer.ts)
+  - Evidência: `CA-07` e `CA-08` verdes em `test/hls.test.ts`.
+- [x] **T-026 · P2 · Implementar `HlsDecryptor` (`aes-128-cbc` + cache de chaves em memória)** (2026-12-19)
+  - Origem: spec 003 / T-02 | Dep.: T-025
+  - Arquivos: [HlsDecryptor.ts](../src/hls/HlsDecryptor.ts)
+  - Evidência: `CA-06` verde em `test/hls.test.ts` (sem persistência da chave).
+- [x] **T-025 · P2 · Implementar `HlsParser` (Master/Media Playlist VOD) e `inspectHls`** (2026-12-19)
+  - Origem: spec 003 / T-01 | Dep.: T-019
+  - Arquivos: [HlsParser.ts](../src/hls/HlsParser.ts), [src/hls/types.ts](../src/hls/types.ts), [DownloadError.ts](../src/core/errors/DownloadError.ts)
+  - Evidência: `CA-01`, `CA-02` e `CA-03` verdes em `test/hls.test.ts`.
 
 - [x] **T-024 · P2 · Exportar `StateStore`/`JsonFileStore` em `src/index.ts` e cobrir `CA-01`..`CA-09` da Spec 002 com testes** (2026-12-19)
   - Origem: spec 002 / T-05 | Dep.: T-023
