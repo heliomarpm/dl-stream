@@ -1,7 +1,7 @@
 <div id="top" align="center" style="text-align:center;">
 <h1>
   <img src="./docs/public/logo.svg" alt="Download Stream" width="128" />
-  <br>Download Stream <a href="https://navto.me/heliomarpm" target="_blank"><img src="https://navto.me/assets/navigatetome-brand.png" width="32"/></a>
+  <br>Download Stream <a href="https://navto.me/heliomarpm" target="_blank"><img src="https://navto.me/assets/navigatetome-brand.png" width="32" alt="navto.me"/></a>
 
   [![Test][url-test-badge]][url-test]
   [![Coverage][url-coverage-badge]][url-coverage-report]
@@ -23,17 +23,17 @@
 </div>
 </div>
 
-## 📚 About
+## 📚 Overview
 
 `@heliomarpm/dl-stream` is a lightweight Node.js library for queuing concurrent HTTP downloads via streams. It relies exclusively on native Node.js APIs (`fetch`, Web Streams, `node:stream/promises`, `node:crypto`, `AbortSignal`, and `node:fs`) and an internal `TaskQueue`, shipping **zero runtime dependencies** with dual ESM + CJS builds for Node.js `>=22.18.0`.
 
-## Installation
+## ⚡ Installation
 
 ```bash
 npm install @heliomarpm/dl-stream
 ```
 
-## Example Usage
+## ☕ Example Usage
 
 ```ts
 import DownloadManager from "@heliomarpm/dl-stream";
@@ -138,7 +138,7 @@ dm.addFile({
 dm.start();
 ```
 
-## API
+## 📑 API
 
 ### Main functionalities
 
@@ -181,6 +181,8 @@ dm.start();
 - Types: `AggregateProgress`, `ChecksumAlgorithm`, `ChecksumOptions`, `ConflictPolicy`, `DownloadErrorCode`, `DownloadFileInput`, `DownloadGroupInput`, `DownloadItem`, `DownloadManagerOptions`, `DownloadProgress`, `DownloadRequestOptions`, `ErrorEvent`, `FileSnapshot`, `GroupSnapshot`, `HlsAudioTrack`, `HlsByteRange`, `HlsInspectionResult`, `HlsKeyInfo`, `HlsMapInfo`, `HlsMasterPlaylist`, `HlsMediaPlaylist`, `HlsOptions`, `HlsPersistedMetadata`, `HlsQualitySelector`, `HlsSegment`, `HlsVariant`, `PersistedFileEntry`, `PersistedGroupEntry`, `PersistedQueueState`, `PersistenceOptions`, `QueueSnapshot`, `QueueSummary`, `RestoreResult`, `ResumeUnsupportedPolicy`, `RetryEvent`, `RetryOptions`, `StateStore`, `StatusChangeEvent`, `WarningEvent`
 
 ## 📦 Project Scripts
+
+All scripts are defined in [`package.json`](./package.json):
 
 - `npm run check` — runs Biome formatter, linter, and import sorting
 - `npm run format` — formats files with Biome
@@ -237,12 +239,25 @@ Distributed under the [MIT](./LICENSE) license © [Heliomar P. Marques](https://
 Feel free to use, customize, and extend these capabilities within your own development environments.
 
 ----
+
+<!-- Sponsor badges -->
+[url-github-sponsors]: https://github.com/sponsors/heliomarpm
 [url-github-sponsors-badge]: https://img.shields.io/badge/GitHub%20-Sponsor-1C1E26?style=for-the-badge&labelColor=1C1E26&color=db61a2
+[url-kofi]: https://ko-fi.com/heliomarpm
+[url-kofi-badge]: https://img.shields.io/badge/kofi-1C1E26?style=for-the-badge&labelColor=1C1E26&color=ff5f5f
+[url-liberapay]: https://liberapay.com/heliomarpm
+[url-liberapay-badge]: https://img.shields.io/badge/liberapay-1C1E26?style=for-the-badge&labelColor=1C1E26&color=f6c915
+[url-paypal]: https://bit.ly/paypal-sponsor-heliomarpm
+[url-paypal-badge]: https://img.shields.io/badge/donate%20on-paypal-1C1E26?style=for-the-badge&labelColor=1C1E26&color=0475fe
+
+<!-- GitHub Actions badges -->
 [url-test]: https://github.com/heliomarpm/dl-stream/actions/workflows/ci-quality.yml
 [url-test-badge]: https://github.com/heliomarpm/dl-stream/actions/workflows/ci-quality.yml/badge.svg
 [url-coverage-badge]: https://img.shields.io/endpoint?url=https://heliomarpm.github.io/dl-stream/coverage/coverage-badge.json
 [url-coverage-report]: https://heliomarpm.github.io/dl-stream/coverage
-[url-codeql]: https://github.com/heliomarpm/dl-stream/actions/workflows/codeql.yml/badge.svg
+[url-codeql]: https://github.com/heliomarpm/dl-stream/actions/workflows/codeql.yml/badge.svg 
+
+<!-- https://img.shields.io/endpoint?url=https://heliomarpm.github.io/dl-stream/coverage-badge.json&label=coverage&suffix=%25 -->
 
 <!-- other badges -->
 [url-codefactor]: https://www.codefactor.io/repository/github/heliomarpm/dl-stream
