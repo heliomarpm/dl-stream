@@ -6,7 +6,18 @@ import http from "node:http";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import DownloadManager, { DownloadError, DownloadStatus, FfmpegRemuxer, HlsParser, inspectHls, isHlsContentType, isHlsUrl, JsonFileStore, type WarningEvent } from "../src";
+import DownloadManager, {
+	DownloadError,
+	DownloadStatus,
+	FfmpegRemuxer,
+	HlsDecryptor,
+	HlsParser,
+	inspectHls,
+	isHlsContentType,
+	isHlsUrl,
+	JsonFileStore,
+	type WarningEvent,
+} from "../src";
 
 const TEST_DIR = "./output_tests/hls";
 
@@ -541,5 +552,311 @@ describe("Spec 003 - HLS (.m3u8) Support", () => {
 		expect(retries).toEqual([1, 2]);
 		expect(dm.getStatus("flaky-hls")).toBe(DownloadStatus.COMPLETED);
 		expect(readFileSync(path.join(TEST_DIR, "flaky.ts"), "utf8")).toBe("RECOVERED");
+	});
+
+	it("should cover HlsParser extended directives, variant/audio selectors, and direct media inspectHls", async () => {
+		const playlist = [
+			"#EXTM3U",
+			"#EXT-X-MEDIA-SEQUENCE:10",
+			"#EXT-X-TARGETDURATION:6",
+			'#EXT-X-MAP:URI="init.mp4",BYTERANGE="100@0"',
+			'#EXT-X-KEY:METHOD=AES-128,URI="key.bin"',
+			"#EXT-X-BYTERANGE:50@100",
+			"#EXTINF:4.5,",
+			"media.mp4",
+			"#EXT-X-KEY:METHOD=NONE",
+			"#EXT-X-BYTERANGE:60",
+			"#EXTINF:5.5,",
+			"media.mp4",
+			"#EXT-X-ENDLIST",
+		].join("\n");
+
+		const parsed = HlsParser.parseMediaPlaylist(playlist, "https://example.com/hls/index.m3u8");
+		expect(parsed.mediaSequence).toBe(10);
+		expect(parsed.targetDuration).toBe(6);
+		expect(parsed.map?.byteRange).toEqual({ length: 100, offset: 0 });
+		expect(parsed.segments[0]?.byteRange).toEqual({ length: 50, offset: 100 });
+		expect(parsed.segments[1]?.byteRange).toEqual({ length: 60, offset: 150 });
+		expect(parsed.segments[1]?.key).toBeUndefined();
+		expect(parsed.durationSeconds).toBe(10);
+
+		expect(() => HlsParser.parseMediaPlaylist("#EXTM3U\n#EXT-X-KEY:METHOD=AES-128\n#EXT-X-ENDLIST", "https://example.com/a.m3u8")).toThrowError(
+			expect.objectContaining({ code: "HLS_INVALID_PLAYLIST" })
+		);
+		expect(() => HlsParser.parseMediaPlaylist("#EXTM3U\n#EXT-X-MAP:BYTERANGE=10@0\n#EXT-X-ENDLIST", "https://example.com/a.m3u8")).toThrowError(
+			expect.objectContaining({ code: "HLS_INVALID_PLAYLIST" })
+		);
+
+		const variants = [
+			{ id: "v1", url: "https://example.com/1080a.m3u8", bandwidth: 5000, resolution: { width: 1920, height: 1080 } },
+			{ id: "v2", url: "https://example.com/1080b.m3u8", bandwidth: 3000, resolution: { width: 1920, height: 1080 } },
+		];
+		expect(HlsParser.selectVariant(variants, { height: 1080 }).id).toBe("v2");
+		expect(HlsParser.selectVariant(variants, (list) => list[0]).id).toBe("v1");
+		expect(() => HlsParser.selectVariant(variants, () => undefined)).toThrowError(expect.objectContaining({ code: "HLS_QUALITY_NOT_FOUND" }));
+		expect(() => HlsParser.selectVariant([], "highest")).toThrowError(expect.objectContaining({ code: "HLS_QUALITY_NOT_FOUND" }));
+
+		const tracks = [
+			{ groupId: "a", name: "EN", language: "en-US", isDefault: false, url: "https://example.com/en.m3u8" },
+			{ groupId: "a", name: "PT", language: "pt-BR", isDefault: true, url: "https://example.com/pt.m3u8" },
+		];
+		expect(HlsParser.selectAudioTrack(tracks, "a", "en")?.name).toBe("EN");
+		expect(HlsParser.selectAudioTrack(tracks, "a", "fr")?.name).toBe("PT");
+		expect(HlsParser.selectAudioTrack(tracks, "missing")).toBeUndefined();
+
+		const server = await startHlsServer((req, res) => {
+			if (req.url === "/direct.m3u8") {
+				res.writeHead(200, { "Content-Type": "application/vnd.apple.mpegurl" });
+				res.end("#EXTM3U\n#EXTINF:3.0,\nseg0.ts\n#EXT-X-ENDLIST");
+			} else {
+				res.writeHead(404, "Not Found");
+				res.end();
+			}
+		});
+		serversToClose.push(server);
+
+		const directInfo = await inspectHls(`${server.url}/direct.m3u8`);
+		expect(directInfo.isMaster).toBe(false);
+		expect(directInfo.durationSeconds).toBe(3);
+		await expect(inspectHls(`${server.url}/missing.m3u8`)).rejects.toMatchObject({ code: "HTTP_404" });
+	});
+
+	it("should cover HlsDecryptor caching, errors, sequence IV derivation, and clearCache", async () => {
+		const decryptor = new HlsDecryptor();
+		const key = randomBytes(16);
+
+		const fetchSpy = vi
+			.spyOn(globalThis, "fetch")
+			.mockResolvedValueOnce(new Response(key, { status: 200 }))
+			.mockRejectedValueOnce(new Error("net down"))
+			.mockResolvedValueOnce(new Response(null, { status: 403 }))
+			.mockResolvedValueOnce(new Response(Buffer.alloc(8), { status: 200 }));
+
+		const k1 = await decryptor.fetchKey("https://example.com/k1");
+		const k1Cached = await decryptor.fetchKey("https://example.com/k1");
+		expect(k1Cached.equals(k1)).toBe(true);
+		expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+		await expect(decryptor.fetchKey("https://example.com/k2")).rejects.toMatchObject({ code: "HLS_KEY_FETCH_FAILED" });
+		await expect(decryptor.fetchKey("https://example.com/k3")).rejects.toMatchObject({ code: "HLS_KEY_FETCH_FAILED" });
+		await expect(decryptor.fetchKey("https://example.com/k4")).rejects.toMatchObject({ code: "HLS_KEY_FETCH_FAILED" });
+
+		const iv = decryptor.deriveIv(42);
+		expect(iv.length).toBe(16);
+		expect(iv.readBigUInt64BE(8)).toBe(42n);
+		decryptor.clearCache();
+	});
+
+	it("should cover FfmpegRemuxer availability, ENOENT, non-zero exit, and AbortSignal", async () => {
+		const spawnSpy = vi.spyOn(childProcess, "spawn");
+
+		spawnSpy.mockImplementationOnce(() => {
+			const child = new EventEmitter() as childProcess.ChildProcess;
+			queueMicrotask(() => child.emit("close", 0));
+			return child;
+		});
+		expect(await FfmpegRemuxer.isFfmpegAvailable("ffmpeg")).toBe(true);
+
+		spawnSpy.mockImplementationOnce(() => {
+			const child = new EventEmitter() as childProcess.ChildProcess;
+			queueMicrotask(() => child.emit("error", new Error("missing")));
+			return child;
+		});
+		expect(await FfmpegRemuxer.isFfmpegAvailable("missing")).toBe(false);
+
+		spawnSpy.mockImplementationOnce(() => {
+			const child = new EventEmitter() as childProcess.ChildProcess;
+			(child as unknown as { stderr: EventEmitter }).stderr = new EventEmitter();
+			child.kill = vi.fn(() => true);
+			queueMicrotask(() => child.emit("error", Object.assign(new Error("no ffmpeg"), { code: "ENOENT" })));
+			return child;
+		});
+		await expect(FfmpegRemuxer.remux(["a.ts"], "out.mp4", "missing")).rejects.toMatchObject({ code: "FFMPEG_NOT_FOUND" });
+
+		spawnSpy.mockImplementationOnce(() => {
+			const child = new EventEmitter() as childProcess.ChildProcess;
+			const stderr = new EventEmitter();
+			(child as unknown as { stderr: EventEmitter }).stderr = stderr;
+			child.kill = vi.fn(() => true);
+			queueMicrotask(() => {
+				stderr.emit("data", Buffer.from("bad input"));
+				child.emit("close", 1);
+			});
+			return child;
+		});
+		await expect(FfmpegRemuxer.remux(["a.ts"], "out.mp4", "ffmpeg")).rejects.toMatchObject({ code: "FFMPEG_REMUX_FAILED" });
+
+		const ac = new AbortController();
+		ac.abort();
+		spawnSpy.mockImplementationOnce(() => {
+			const child = new EventEmitter() as childProcess.ChildProcess;
+			(child as unknown as { stderr: EventEmitter }).stderr = new EventEmitter();
+			child.kill = vi.fn(() => true);
+			return child;
+		});
+		await expect(FfmpegRemuxer.remux(["a.ts"], "out.mp4", "ffmpeg", ac.signal)).rejects.toThrow(/Aborted/);
+	});
+
+	it("should support fMP4 #EXT-X-MAP, remux:always error when missing ffmpeg, and checksum mismatch cleanup", async () => {
+		const playlist = ["#EXTM3U", '#EXT-X-MAP:URI="init.mp4"', "#EXTINF:2.0,", "seg0.m4s", "#EXT-X-ENDLIST"].join("\n");
+		const server = await startHlsServer((req, res) => {
+			if (req.url === "/fmp4.m3u8") {
+				res.writeHead(200, { "Content-Type": "application/vnd.apple.mpegurl" });
+				res.end(playlist);
+			} else if (req.url === "/init.mp4") {
+				res.writeHead(200);
+				res.end(Buffer.from("INIT-"));
+			} else if (req.url === "/seg0.m4s") {
+				res.writeHead(200);
+				res.end(Buffer.from("CHUNK"));
+			} else if (req.url === "/bad.m3u8") {
+				res.writeHead(200);
+				res.end("not-m3u8");
+			} else {
+				res.writeHead(404);
+				res.end();
+			}
+		});
+		serversToClose.push(server);
+
+		vi.spyOn(FfmpegRemuxer, "isFfmpegAvailable").mockResolvedValue(false);
+
+		const dm = new DownloadManager();
+		const errors: Error[] = [];
+		dm.onError((e) => errors.push(e.error));
+
+		dm.addFile({
+			id: "fmp4-ok",
+			url: `${server.url}/fmp4.m3u8`,
+			directory: TEST_DIR,
+			fileName: "fmp4.m3u8",
+			hls: { remux: "never" },
+		});
+		dm.addFile({
+			id: "remux-fail",
+			url: `${server.url}/fmp4.m3u8`,
+			directory: TEST_DIR,
+			fileName: "remux.m3u8",
+			hls: { remux: "always" },
+		});
+		dm.addFile({
+			id: "bad-hash",
+			url: `${server.url}/fmp4.m3u8`,
+			directory: TEST_DIR,
+			fileName: "badhash.m3u8",
+			hls: { remux: "never" },
+			checksum: { algorithm: "sha256", value: "0".repeat(64) },
+		});
+		dm.addFile({
+			id: "invalid-pl",
+			url: `${server.url}/bad.m3u8`,
+			directory: TEST_DIR,
+			fileName: "invalid.m3u8",
+			hls: { remux: "never" },
+		});
+
+		const done = new Promise<void>((resolve) => dm.onComplete(() => resolve()));
+		dm.start();
+		await done;
+
+		expect(readFileSync(path.join(TEST_DIR, "fmp4.mp4"), "utf8")).toBe("INIT-CHUNK");
+		expect(errors.some((e) => e instanceof DownloadError && e.code === "FFMPEG_NOT_FOUND")).toBe(true);
+		expect(errors.some((e) => e instanceof DownloadError && e.code === "CHECKSUM_MISMATCH")).toBe(true);
+		expect(errors.some((e) => e instanceof DownloadError && e.code === "HLS_INVALID_PLAYLIST")).toBe(true);
+		expect(existsSync(path.join(TEST_DIR, "badhash.mp4"))).toBe(false);
+	});
+
+	it("should cover FfmpegRemuxer non-ENOENT error and mid-flight abort", async () => {
+		const spawnSpy = vi.spyOn(childProcess, "spawn");
+
+		spawnSpy.mockImplementationOnce(() => {
+			const child = new EventEmitter() as childProcess.ChildProcess;
+			(child as unknown as { stderr: EventEmitter }).stderr = new EventEmitter();
+			child.kill = vi.fn(() => true);
+			queueMicrotask(() => child.emit("error", Object.assign(new Error("permission denied"), { code: "EACCES" })));
+			return child;
+		});
+		await expect(FfmpegRemuxer.remux(["a.ts"], "out.mp4", "ffmpeg")).rejects.toMatchObject({ code: "FFMPEG_REMUX_FAILED" });
+
+		const ac = new AbortController();
+		spawnSpy.mockImplementationOnce(() => {
+			const child = new EventEmitter() as childProcess.ChildProcess;
+			(child as unknown as { stderr: EventEmitter }).stderr = new EventEmitter();
+			child.kill = vi.fn(() => true);
+			queueMicrotask(() => {
+				ac.abort();
+				child.emit("close", 0);
+			});
+			return child;
+		});
+		await expect(FfmpegRemuxer.remux(["a.ts"], "out.mp4", "ffmpeg", ac.signal)).rejects.toThrow(/Aborted/);
+	});
+
+	it("should cover HlsParser fallback URL, malformed stream-inf, and audio track fallback", () => {
+		expect(isHlsUrl("relative/path/video.m3u8?x=1")).toBe(true);
+		expect(isHlsUrl("relative/path/video.mp4")).toBe(false);
+
+		const malformedMaster = ["#EXTM3U", "#EXT-X-STREAM-INF:BANDWIDTH=1000", "#EXT-X-ENDLIST"].join("\n");
+		expect(HlsParser.parseMasterPlaylist(malformedMaster, "https://example.com/m.m3u8").variants).toEqual([]);
+
+		const tracks = [{ groupId: "a", name: "First", isDefault: false, url: "https://example.com/1.m3u8" }];
+		expect(HlsParser.selectAudioTrack(tracks)?.name).toBe("First");
+	});
+
+	it("should cover HlsController byte-range headers, playlist 404, segment 404, and pre-aborted download", async () => {
+		const byteRangePlaylist = ["#EXTM3U", "#EXT-X-BYTERANGE:4@2", "#EXTINF:2.0,", "blob.ts", "#EXT-X-ENDLIST"].join("\n");
+		let receivedRange: string | undefined;
+
+		const server = await startHlsServer((req, res) => {
+			if (req.url === "/br.m3u8") {
+				res.writeHead(200, { "Content-Type": "application/vnd.apple.mpegurl" });
+				res.end(byteRangePlaylist);
+			} else if (req.url === "/blob.ts") {
+				receivedRange = req.headers.range;
+				res.writeHead(206, { "Content-Range": "bytes 2-5/10" });
+				res.end(Buffer.from("CDEF"));
+			} else if (req.url === "/seg404.m3u8") {
+				res.writeHead(200, { "Content-Type": "application/vnd.apple.mpegurl" });
+				res.end("#EXTM3U\n#EXTINF:2.0,\nmissing-seg.ts\n#EXT-X-ENDLIST");
+			} else {
+				res.writeHead(404, "Not Found");
+				res.end();
+			}
+		});
+		serversToClose.push(server);
+
+		const dm = new DownloadManager({ concurrency: 1 });
+		const errors: Error[] = [];
+		dm.onError((e) => errors.push(e.error));
+
+		dm.addFile({
+			id: "br1",
+			url: `${server.url}/br.m3u8`,
+			directory: TEST_DIR,
+			fileName: "br.m3u8",
+			hls: { remux: "never" },
+		});
+		dm.addFile({
+			id: "pl404",
+			url: `${server.url}/no-such.m3u8`,
+			directory: TEST_DIR,
+			fileName: "pl404.m3u8",
+			hls: { remux: "never" },
+		});
+		dm.addFile({
+			id: "seg404",
+			url: `${server.url}/seg404.m3u8`,
+			directory: TEST_DIR,
+			fileName: "seg404.m3u8",
+			hls: { remux: "never" },
+		});
+
+		const done = new Promise<void>((resolve) => dm.onComplete(() => resolve()));
+		dm.start();
+		await done;
+
+		expect(receivedRange).toBe("bytes=2-5");
+		expect(readFileSync(path.join(TEST_DIR, "br.ts"), "utf8")).toBe("CDEF");
+		expect(errors.filter((e) => e instanceof DownloadError && e.code === "HTTP_404")).toHaveLength(2);
 	});
 });

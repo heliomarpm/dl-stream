@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, promises as fsPromises, readFileSync, rmSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import DownloadManager, { DownloadError, DownloadStatus, type StatusChangeEvent } from "../src";
 
@@ -407,6 +407,289 @@ describe("DownloadManager", () => {
 			totalBytes: 10,
 			percentage: 100,
 		});
+	});
+
+	it("should pause and resume active groups and files inside groups", async () => {
+		let startedCount = 0;
+		let resolveStarted!: () => void;
+		const bothStarted = new Promise<void>((resolve) => {
+			resolveStarted = resolve;
+		});
+		let callIndex = 0;
+
+		vi.spyOn(globalThis, "fetch").mockImplementation((_input, init) => {
+			callIndex++;
+			const current = callIndex;
+			if (current <= 2) {
+				startedCount++;
+				if (startedCount === 2) {
+					resolveStarted();
+				}
+				return new Promise((_resolve, reject) => {
+					init?.signal?.addEventListener("abort", () => {
+						reject(new DOMException("Aborted", "AbortError"));
+					});
+				});
+			}
+			return Promise.resolve(new Response("ok", { status: 200, headers: { "content-length": "2" } }));
+		});
+
+		const dm = new DownloadManager({ concurrency: 2 });
+		const groupId = dm.addGroup({
+			id: "g-pr",
+			concurrency: 1,
+			directory: TEST_DIR,
+			files: [
+				{ id: "gp1", url: "https://example.com/gp1.txt" },
+				{ id: "gp2", url: "https://example.com/gp2.txt" },
+			],
+		});
+		const standaloneId = dm.addFile({ id: "sp1", url: "https://example.com/sp1.txt", directory: TEST_DIR });
+
+		const done = new Promise<void>((resolve) => dm.onComplete(() => resolve()));
+		dm.start();
+		await bothStarted;
+
+		dm.pause(groupId);
+		expect(dm.getStatus(groupId)).toBe(DownloadStatus.PAUSED);
+
+		dm.pause();
+		expect(dm.getStatus()).toBe(DownloadStatus.PAUSED);
+		expect(dm.getStatus(standaloneId)).toBe(DownloadStatus.PAUSED);
+
+		dm.resume(groupId);
+		dm.resume();
+		await done;
+
+		expect(dm.getStatus(groupId)).toBe(DownloadStatus.COMPLETED);
+		expect(dm.getStatus(standaloneId)).toBe(DownloadStatus.COMPLETED);
+		expect(dm.getStatus()).toBe(DownloadStatus.COMPLETED);
+	});
+
+	it("should cancel globally and cancel individual standalone and group files", async () => {
+		vi.spyOn(globalThis, "fetch").mockImplementation((_input, init) => {
+			return new Promise((_resolve, reject) => {
+				init?.signal?.addEventListener("abort", () => {
+					reject(new DOMException("Aborted", "AbortError"));
+				});
+			});
+		});
+
+		const dm = new DownloadManager({ concurrency: 2 });
+		const gId = dm.addGroup({
+			id: "g-c",
+			files: [
+				{ id: "gc1", url: "https://example.com/gc1.bin" },
+				{ id: "gc2", url: "https://example.com/gc2.bin" },
+			],
+		});
+		const fId = dm.addFile({ id: "fc1", url: "https://example.com/fc1.bin" });
+
+		dm.cancel("gc2");
+		expect(dm.getStatus("gc2")).toBe(DownloadStatus.CANCELED);
+		dm.cancel("gc2"); // terminal no-op
+		dm.pause("gc2"); // terminal no-op
+
+		dm.cancel(fId);
+		expect(dm.getStatus(fId)).toBe(DownloadStatus.CANCELED);
+
+		dm.start();
+		await new Promise((r) => setTimeout(r, 15));
+		dm.cancel();
+		expect(dm.getStatus()).toBe(DownloadStatus.CANCELED);
+		expect(dm.getStatus(gId)).toBe(DownloadStatus.CANCELED);
+	});
+
+	it("should retry globally and by group, handle DUPLICATE_ID in addGroup, empty group, and addFileToGroup reopening", async () => {
+		expect(() =>
+			new DownloadManager().addGroup({
+				id: "dup-g",
+				files: [
+					{ id: "dup-f", url: "https://example.com/1.txt" },
+					{ id: "dup-f", url: "https://example.com/2.txt" },
+				],
+			})
+		).toThrowError(/Duplicate ID/);
+
+		let failMode = true;
+		vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+			if (failMode && String(input).includes("fail")) {
+				return new Response(null, { status: 404, statusText: "Not Found" });
+			}
+			return new Response("ok", { status: 200, headers: { "content-length": "2" } });
+		});
+
+		const dm = new DownloadManager({ concurrency: 2, maxBytesPerSecond: 10000 });
+		const emptyG = dm.addGroup({ id: "empty-g", directory: TEST_DIR });
+		const retryG = dm.addGroup({
+			id: "retry-g",
+			directory: TEST_DIR,
+			files: [{ id: "rf1", url: "https://example.com/fail-1.txt" }],
+		});
+		dm.addFile({ id: "rf2", url: "https://example.com/fail-2.txt", directory: TEST_DIR });
+
+		const firstDone = new Promise<void>((resolve) => {
+			const off = dm.onComplete(() => {
+				off();
+				resolve();
+			});
+		});
+		dm.start();
+		await firstDone;
+
+		expect(dm.getStatus(emptyG)).toBe(DownloadStatus.COMPLETED);
+		expect(dm.getStatus(retryG)).toBe(DownloadStatus.FAILED);
+		expect(() => dm.retry("missing-retry")).toThrowError(/Target not found/);
+
+		failMode = false;
+		const secondDone = new Promise<void>((resolve) => {
+			const off = dm.onComplete(() => {
+				off();
+				resolve();
+			});
+		});
+		dm.retry(retryG);
+		dm.retry();
+		await secondDone;
+
+		expect(dm.getStatus(retryG)).toBe(DownloadStatus.COMPLETED);
+		expect(dm.getStatus("rf2")).toBe(DownloadStatus.COMPLETED);
+
+		// Reopen completed group with addFileToGroup
+		const addedId = dm.addFileToGroup(emptyG, { id: "reopen-1", url: "https://example.com/reopen.txt" });
+		const thirdDone = new Promise<void>((resolve) => {
+			const off = dm.onComplete(() => {
+				off();
+				resolve();
+			});
+		});
+		dm.start();
+		await thirdDone;
+		expect(dm.getStatus(addedId)).toBe(DownloadStatus.COMPLETED);
+		expect(dm.clearCompleted()).toBe(3);
+
+		// remove active file inside group & remove standalone file
+		const activeG = dm.addGroup({ id: "act-g", files: [{ id: "act-f", url: "https://example.com/a.txt" }] });
+		dm.remove("act-f");
+		dm.remove(activeG);
+		const standRem = dm.addFile({ id: "st-rem", url: "https://example.com/s.txt" });
+		dm.remove(standRem);
+		expect(dm.getSnapshot().files).toHaveLength(0);
+	});
+
+	it("should cover FileExecutor retry forwarding, user AbortSignal, and non-ENOENT cleanup warning", async () => {
+		const warnings: string[] = [];
+		const dm = new DownloadManager({ concurrency: 1 });
+		dm.onWarning((w) => warnings.push(w.code));
+
+		const retries: number[] = [];
+		dm.onRetry((r) => retries.push(r.attempt));
+
+		vi.spyOn(globalThis, "fetch")
+			.mockResolvedValueOnce(new Response(null, { status: 503, statusText: "Busy" }))
+			.mockResolvedValueOnce(new Response("ok", { status: 200, headers: { "content-length": "2" } }));
+
+		const userAc = new AbortController();
+		dm.addFile({
+			id: "user-sig",
+			url: "https://example.com/user-sig.txt",
+			directory: TEST_DIR,
+			retry: { maxAttempts: 2, baseDelayMs: 5 },
+			options: { signal: userAc.signal },
+		});
+
+		const done = new Promise<void>((resolve) => {
+			const off = dm.onComplete(() => {
+				off();
+				resolve();
+			});
+		});
+		dm.start();
+		await done;
+		expect(retries).toEqual([1]);
+
+		// PART_CLEANUP_FAILED warning on non-ENOENT unlink error
+		const eacces = Object.assign(new Error("Access denied"), { code: "EACCES" });
+		vi.spyOn(fsPromises, "unlink").mockRejectedValueOnce(eacces);
+		const fileId = dm.addFile({ id: "cleanup-warn", url: "https://example.com/cw.txt", directory: TEST_DIR });
+		const internalFiles = (dm as unknown as { files: Map<string, { partPath?: string }> }).files;
+		const entry = internalFiles.get(fileId);
+		if (entry) {
+			entry.partPath = `${TEST_DIR}/cw.part`;
+		}
+		dm.cancel(fileId);
+		await new Promise((r) => setTimeout(r, 20));
+		expect(warnings).toContain("PART_CLEANUP_FAILED");
+
+		// removeHlsTempDirSafely error suppression path
+		const rmSpy = vi.spyOn(fsPromises, "rm").mockRejectedValueOnce(new Error("rm failed"));
+		const hlsId = dm.addFile({ id: "hls-rm-fail", url: "https://example.com/h.m3u8", directory: TEST_DIR });
+		const hlsEntry = (dm as unknown as { files: Map<string, { metadata?: Record<string, unknown> }> }).files.get(hlsId);
+		if (hlsEntry) {
+			hlsEntry.metadata = { hls: { tempDir: `${TEST_DIR}/.hls-tmp` } };
+		}
+		dm.cancel(hlsId);
+		await new Promise((r) => setTimeout(r, 20));
+		expect(rmSpy).toHaveBeenCalled();
+	});
+
+	it("should cover LifecycleCoordinator start/pause/cancel edge cases and partial clearCompleted", async () => {
+		let failOnce = true;
+		vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+			if (failOnce && String(input).includes("fail")) {
+				return new Response(null, { status: 404, statusText: "Not Found" });
+			}
+			return new Response("ok", { status: 200, headers: { "content-length": "2" } });
+		});
+
+		const dm = new DownloadManager({ concurrency: 2 });
+		expect(() => dm.start("unknown-id")).toThrowError(/Target not found/);
+
+		const groupId = dm.addGroup({
+			id: "lc-g",
+			concurrency: 1,
+			directory: TEST_DIR,
+			files: [
+				{ id: "lc-ok", url: "https://example.com/ok.txt", fileName: "ok.txt" },
+				{ id: "lc-fail", url: "https://example.com/fail.txt", fileName: "fail.txt" },
+			],
+		});
+
+		// pause and start single file inside group before running
+		dm.pause("lc-ok");
+		expect(dm.getStatus("lc-ok")).toBe(DownloadStatus.PAUSED);
+		dm.start("lc-ok");
+		expect(dm.getStatus("lc-ok")).toBe(DownloadStatus.QUEUED);
+
+		const done = new Promise<void>((resolve) => {
+			const off = dm.onComplete(() => {
+				off();
+				resolve();
+			});
+		});
+		dm.start();
+		await done;
+
+		expect(dm.getStatus(groupId)).toBe(DownloadStatus.PARTIAL);
+		// clearCompleted removes completed file while keeping PARTIAL group and failed file
+		expect(dm.clearCompleted()).toBe(1);
+		expect(dm.getSnapshot().groups.some((g) => g.id === groupId)).toBe(true);
+		expect(dm.getSnapshot().files.some((f) => f.id === "lc-fail")).toBe(true);
+
+		// Retry failed file inside group, then add another file to paused group
+		failOnce = false;
+		const g2 = dm.addGroup({ id: "lc-g2", directory: TEST_DIR, files: [{ id: "lc-g2-f1", url: "https://example.com/g2.txt" }] });
+		dm.pause(g2);
+		dm.start("lc-g2-f1");
+		const done2 = new Promise<void>((resolve) => {
+			const off = dm.onComplete(() => {
+				off();
+				resolve();
+			});
+		});
+		dm.start();
+		await done2;
+		expect(dm.getStatus("lc-g2-f1")).toBe(DownloadStatus.COMPLETED);
 	});
 
 	it("should declare engines.node >=22.18.0 and zero runtime dependencies (CA-11)", () => {

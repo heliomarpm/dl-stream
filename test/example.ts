@@ -1,3 +1,4 @@
+/** biome-ignore-all lint/suspicious/noConsole: <tests> */
 import DownloadManager from "../src";
 import { images } from "./images";
 

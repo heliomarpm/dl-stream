@@ -255,5 +255,140 @@ describe("Controller", () => {
 				})
 			).rejects.toBeInstanceOf(DownloadError);
 		});
+
+		it("should finalize existing .part file when server returns 416 matching total size", async () => {
+			mkdirSync(TEST_DIR, { recursive: true });
+			const partPath = `${TEST_DIR}/done.bin.part`;
+			writeFileSync(partPath, "0123456789");
+
+			vi.spyOn(globalThis, "fetch").mockResolvedValue(
+				new Response(null, {
+					status: 416,
+					headers: { "content-range": "bytes */10" },
+				})
+			);
+
+			const result = await controller.downloadFile({
+				url: "https://example.com/done.bin",
+				directory: TEST_DIR,
+				fileName: "done.bin",
+				partPath,
+			});
+
+			expect(result.downloadedBytes).toBe(10);
+			expect(existsSync(`${TEST_DIR}/done.bin`)).toBe(true);
+			expect(existsSync(partPath)).toBe(false);
+		});
+
+		it("should handle 416 with fail and restart policies", async () => {
+			mkdirSync(TEST_DIR, { recursive: true });
+			const partPath = `${TEST_DIR}/r416.bin.part`;
+			writeFileSync(partPath, "012345");
+
+			vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response(null, { status: 416, headers: { "content-range": "bytes */99" } }));
+
+			await expect(
+				controller.downloadFile({
+					url: "https://example.com/r416.bin",
+					directory: TEST_DIR,
+					fileName: "r416.bin",
+					partPath,
+					onResumeUnsupported: "fail",
+				})
+			).rejects.toMatchObject({ code: "RESUME_NOT_SUPPORTED" });
+
+			const warnings: WarningEvent[] = [];
+			controller.onWarning((w) => warnings.push(w));
+			vi.spyOn(globalThis, "fetch")
+				.mockResolvedValueOnce(new Response(null, { status: 416, headers: { "content-range": "bytes */99" } }))
+				.mockResolvedValueOnce(new Response("fresh", { status: 200, headers: { "content-length": "5" } }));
+
+			await controller.downloadFile({
+				url: "https://example.com/r416.bin",
+				directory: TEST_DIR,
+				fileName: "r416.bin",
+				partPath,
+				onResumeUnsupported: "restart",
+			});
+
+			expect(warnings.some((w) => w.code === "RESUME_NOT_SUPPORTED")).toBe(true);
+			expect(readFileSync(`${TEST_DIR}/r416.bin`, "utf8")).toBe("fresh");
+		});
+
+		it("should handle 206 with invalid Content-Range start offset for fail and restart", async () => {
+			mkdirSync(TEST_DIR, { recursive: true });
+			const partPath = `${TEST_DIR}/bad206.bin.part`;
+			writeFileSync(partPath, "012345");
+
+			vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response("abc", { status: 206, headers: { "content-range": "bytes 0-2/10" } }));
+
+			await expect(
+				controller.downloadFile({
+					url: "https://example.com/bad206.bin",
+					directory: TEST_DIR,
+					fileName: "bad206.bin",
+					partPath,
+					onResumeUnsupported: "fail",
+				})
+			).rejects.toMatchObject({ code: "RESUME_NOT_SUPPORTED" });
+
+			const warnings: WarningEvent[] = [];
+			controller.onWarning((w) => warnings.push(w));
+			vi.spyOn(globalThis, "fetch")
+				.mockResolvedValueOnce(new Response("abc", { status: 206, headers: { "content-range": "bytes 0-2/10" } }))
+				.mockResolvedValueOnce(new Response("restarted", { status: 200, headers: { "content-length": "9" } }));
+
+			await controller.downloadFile({
+				url: "https://example.com/bad206.bin",
+				directory: TEST_DIR,
+				fileName: "bad206.bin",
+				partPath,
+				onResumeUnsupported: "restart",
+			});
+
+			expect(warnings.some((w) => w.code === "RESUME_NOT_SUPPORTED")).toBe(true);
+			expect(readFileSync(`${TEST_DIR}/bad206.bin`, "utf8")).toBe("restarted");
+		});
+
+		it("should restart from byte 0 on ETag change with 206 response and fail on 200 response when policy is fail", async () => {
+			mkdirSync(TEST_DIR, { recursive: true });
+			const partPath = `${TEST_DIR}/etag.bin.part`;
+			writeFileSync(partPath, "01234");
+
+			const warnings: WarningEvent[] = [];
+			controller.onWarning((w) => warnings.push(w));
+			vi.spyOn(globalThis, "fetch")
+				.mockResolvedValueOnce(
+					new Response("partial", {
+						status: 206,
+						headers: { etag: '"new"', "content-range": "bytes 5-11/12" },
+					})
+				)
+				.mockResolvedValueOnce(new Response("new-content", { status: 200, headers: { etag: '"new"', "content-length": "11" } }));
+
+			await controller.downloadFile({
+				url: "https://example.com/etag.bin",
+				directory: TEST_DIR,
+				fileName: "etag.bin",
+				partPath,
+				etag: '"old"',
+				onResumeUnsupported: "restart",
+			});
+
+			expect(warnings.some((w) => w.code === "REMOTE_FILE_CHANGED")).toBe(true);
+			expect(readFileSync(`${TEST_DIR}/etag.bin`, "utf8")).toBe("new-content");
+
+			writeFileSync(partPath, "01234");
+			vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response("full", { status: 200, headers: { "content-length": "4" } }));
+			await expect(
+				controller.downloadFile({
+					url: "https://example.com/etag.bin",
+					directory: TEST_DIR,
+					fileName: "etag.bin",
+					partPath,
+					onResumeUnsupported: "fail",
+				})
+			).rejects.toMatchObject({ code: "RESUME_NOT_SUPPORTED" });
+		});
 	});
 });

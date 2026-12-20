@@ -1,9 +1,10 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, promises as fsPromises, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import DownloadManager, { DownloadError, DownloadStatus, JsonFileStore, type PersistedQueueState, type WarningEvent } from "../src";
+import { PersistenceCoordinator } from "../src/core/persistence/PersistenceCoordinator";
 
 const TEST_DIR = "./output_tests/persistence";
 
@@ -402,5 +403,147 @@ describe("Spec 002 - Persistence & Range Resume", () => {
 		expect(raw).not.toContain("Proxy-Authorization");
 		expect(raw).toContain("X-Custom");
 		await dm.close();
+	});
+
+	it("should reject unsupported state version, allow clear() on missing file, and serialize concurrent saves", async () => {
+		mkdirSync(TEST_DIR, { recursive: true });
+		const badVersionPath = path.join(TEST_DIR, "v2.json");
+		writeFileSync(badVersionPath, JSON.stringify({ version: 2, updatedAt: new Date().toISOString(), rootConcurrency: 1, groups: [], files: [] }), "utf8");
+
+		const badStore = new JsonFileStore(badVersionPath);
+		await expect(badStore.load()).rejects.toMatchObject({ code: "STATE_STORE_CORRUPTED" });
+
+		const missingStore = new JsonFileStore(path.join(TEST_DIR, "does-not-exist.json"));
+		await expect(missingStore.clear()).resolves.toBeUndefined();
+
+		const serialPath = path.join(TEST_DIR, "serial.json");
+		const serialStore = new JsonFileStore(serialPath);
+		const baseState: PersistedQueueState = {
+			version: 1,
+			updatedAt: new Date().toISOString(),
+			rootConcurrency: 1,
+			groups: [],
+			files: [],
+		};
+		await Promise.all([
+			serialStore.save({ ...baseState, rootConcurrency: 1 }),
+			serialStore.save({ ...baseState, rootConcurrency: 2 }),
+			serialStore.save({ ...baseState, rootConcurrency: 3 }),
+		]);
+		expect((await serialStore.load())?.rootConcurrency).toBe(3);
+	});
+
+	it("should reconcile missing .part files, restore groups, and emit warning when store.save fails", async () => {
+		const store = new JsonFileStore(path.join(TEST_DIR, "reconcile.json"));
+		await store.save({
+			version: 1,
+			updatedAt: new Date().toISOString(),
+			rootConcurrency: 2,
+			groups: [{ id: "rg1", name: "restored", concurrency: 1, status: DownloadStatus.DOWNLOADING }],
+			files: [
+				{
+					id: "rf-missing-part",
+					groupId: "rg1",
+					url: "http://127.0.0.1:9/a.bin",
+					directory: TEST_DIR,
+					fileName: "a.bin",
+					partPath: path.join(TEST_DIR, "gone.bin.part"),
+					status: DownloadStatus.PAUSED,
+					downloadedBytes: 512,
+					totalBytes: 1024,
+					etag: '"old"',
+				},
+				{
+					id: "rf-no-part-path",
+					url: "http://127.0.0.1:9/b.bin",
+					directory: TEST_DIR,
+					fileName: "b.bin",
+					status: DownloadStatus.QUEUED,
+					downloadedBytes: 256,
+					totalBytes: 1024,
+				},
+			],
+		});
+
+		const dm = new DownloadManager({ persistence: { store, flushIntervalMs: 20 } });
+		const res = await dm.restore();
+		expect(res).toEqual({ restoredFiles: 2, restoredGroups: 1, reconciledFiles: 2 });
+		expect(dm.getStatus("rg1")).toBe(DownloadStatus.PAUSED);
+		expect(dm.getSnapshot().files.find((f) => f.id === "rf-missing-part")?.downloadedBytes).toBe(0);
+		expect(dm.getSnapshot().files.find((f) => f.id === "rf-no-part-path")?.downloadedBytes).toBe(0);
+
+		const warnings: WarningEvent[] = [];
+		dm.onWarning((w) => warnings.push(w));
+		vi.spyOn(store, "save").mockRejectedValueOnce(new Error("disk full"));
+		dm.addFile({ id: "warn-save", url: "http://127.0.0.1:9/c.bin" });
+		dm.pause("warn-save");
+		await dm.flush();
+
+		expect(warnings.some((w) => w.code === "STATE_STORE_SAVE_FAILED")).toBe(true);
+		await dm.close();
+	});
+
+	it("should cover JsonFileStore primitive JSON, EACCES read/unlink, and rename failure cleanup", async () => {
+		mkdirSync(TEST_DIR, { recursive: true });
+		const primitivePath = path.join(TEST_DIR, "primitive.json");
+		writeFileSync(primitivePath, "null", "utf8");
+		const store = new JsonFileStore(primitivePath);
+		await expect(store.load()).rejects.toMatchObject({ code: "STATE_STORE_CORRUPTED" });
+
+		const eacces = Object.assign(new Error("Permission denied"), { code: "EACCES" });
+		vi.spyOn(fsPromises, "readFile").mockRejectedValueOnce(eacces);
+		await expect(store.load()).rejects.toThrow("Permission denied");
+
+		vi.spyOn(fsPromises, "unlink").mockRejectedValueOnce(eacces);
+		await expect(store.clear()).rejects.toThrow("Permission denied");
+
+		const renameFailPath = path.join(TEST_DIR, "rename-fail.json");
+		const renameStore = new JsonFileStore(renameFailPath);
+		vi.spyOn(fsPromises, "rename").mockRejectedValueOnce(new Error("rename boom"));
+		await expect(
+			renameStore.save({
+				version: 1,
+				updatedAt: new Date().toISOString(),
+				rootConcurrency: 1,
+				groups: [],
+				files: [],
+			})
+		).rejects.toThrow("rename boom");
+		expect(readdirSync(TEST_DIR).some((f) => f.endsWith(".tmp"))).toBe(false);
+	});
+
+	it("should cover PersistenceCoordinator options, debounce firing, clearTimer, and no-persistence paths", async () => {
+		const noop = new PersistenceCoordinator({
+			buildState: () => ({ version: 1, updatedAt: new Date().toISOString(), rootConcurrency: 1, groups: [], files: [] }),
+			onWarning: () => {},
+		});
+		expect(noop.options).toBeUndefined();
+		await expect(noop.flush()).resolves.toBeUndefined();
+		await expect(noop.load()).resolves.toBeNull();
+		expect(await PersistenceCoordinator.reconcilePartFileSize(path.join(TEST_DIR, "no-such.part"), 0)).toEqual({
+			downloadedBytes: 0,
+			etag: undefined,
+			lastModified: undefined,
+			reconciled: false,
+		});
+
+		const store = new JsonFileStore(path.join(TEST_DIR, "coord.json"));
+		const saveSpy = vi.spyOn(store, "save");
+		const coordinator = new PersistenceCoordinator({
+			persistence: { store, flushIntervalMs: 25 },
+			buildState: () => ({ version: 1, updatedAt: new Date().toISOString(), rootConcurrency: 1, groups: [], files: [] }),
+			onWarning: () => {},
+		});
+		expect(coordinator.options?.flushIntervalMs).toBe(25);
+
+		// Schedule twice within debounce window (second call hits early return)
+		coordinator.schedulePersist();
+		coordinator.schedulePersist();
+		await new Promise((r) => setTimeout(r, 60));
+		expect(saveSpy).toHaveBeenCalledOnce();
+
+		// clearTimer when timer is active
+		coordinator.schedulePersist();
+		coordinator.clearTimer();
 	});
 });

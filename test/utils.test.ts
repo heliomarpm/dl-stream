@@ -1,8 +1,14 @@
+/** biome-ignore-all lint/suspicious/noConsole: console methods are intentionally spied on in unit tests */
 import fs from "node:fs";
 import path from "node:path";
 import util from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ConsoleLog, FileHelper, SpeedFormatter } from "../src/core/utils";
+import { computeAggregateProgress, computeQueueSummary, isTerminalStatus, resolveAggregateStatus, validateConcurrency } from "../src/core/DownloadMetrics";
+import { DownloadError } from "../src/core/errors";
+import { sanitizePersistedOptions } from "../src/core/persistence";
+import { DownloadStatus } from "../src/core/types";
+import { ConsoleLog, createThrottleStream, FileHelper, SpeedFormatter, TokenBucket } from "../src/core/utils";
+import { abortableDelay, cancelBodySafely, createHttpError, resolveRetryOptions, toHeaderRecord } from "../src/core/utils/HttpUtils";
 
 const CONFLICT_DIR = "./output_tests/utils-conflict";
 
@@ -188,6 +194,175 @@ describe("Utils", () => {
 			it("should log an error with optional parameters", () => {
 				consoleLog.show("Error message", true, "param1", "param2");
 				expect(console.error).toHaveBeenCalledWith("Error message", "param1", "param2");
+			});
+		});
+	});
+
+	describe("TokenBucket & createThrottleStream", () => {
+		it("should resolve immediately for zero or negative byte consumption", async () => {
+			const bucket = new TokenBucket(100);
+			await expect(bucket.consume(0)).resolves.toBeUndefined();
+			await expect(bucket.consume(-10)).resolves.toBeUndefined();
+		});
+
+		it("should reject immediately when AbortSignal is already aborted", async () => {
+			const bucket = new TokenBucket(100);
+			const controller = new AbortController();
+			controller.abort(new Error("pre-aborted"));
+			await expect(bucket.consume(50, controller.signal)).rejects.toThrow("pre-aborted");
+		});
+
+		it("should throttle consumption exceeding bucket capacity and support mid-wait abort", async () => {
+			const bucket = new TokenBucket(500);
+			await bucket.consume(500);
+
+			const controller = new AbortController();
+			const pending = bucket.consume(500, controller.signal);
+			setTimeout(() => controller.abort(new Error("aborted-mid-wait")), 15);
+			await expect(pending).rejects.toThrow("aborted-mid-wait");
+		});
+
+		it("should forward chunks through createThrottleStream and propagate errors", async () => {
+			const bucket = new TokenBucket(10000);
+			const stream = createThrottleStream(bucket);
+			const chunks: Buffer[] = [];
+			stream.on("data", (chunk: Buffer) => chunks.push(chunk));
+
+			await new Promise<void>((resolve, reject) => {
+				stream.on("end", resolve);
+				stream.on("error", reject);
+				stream.write(Buffer.from("abc"));
+				stream.end(Buffer.from("def"));
+			});
+
+			expect(Buffer.concat(chunks).toString("utf8")).toBe("abcdef");
+
+			const abortController = new AbortController();
+			abortController.abort(new Error("stream-abort"));
+			const abortedStream = createThrottleStream(bucket, abortController.signal);
+			await expect(
+				new Promise<void>((resolve, reject) => {
+					abortedStream.on("error", reject);
+					abortedStream.on("end", resolve);
+					abortedStream.end(Buffer.from("x"));
+				})
+			).rejects.toThrow("stream-abort");
+		});
+	});
+
+	describe("HttpUtils", () => {
+		it("should resolve immediately for delay <= 0 and reject when pre-aborted or aborted mid-delay", async () => {
+			await expect(abortableDelay(0)).resolves.toBeUndefined();
+
+			const preAborted = new AbortController();
+			preAborted.abort(new Error("already-aborted"));
+			await expect(abortableDelay(100, preAborted.signal)).rejects.toThrow("already-aborted");
+
+			const midAbort = new AbortController();
+			const promise = abortableDelay(200, midAbort.signal);
+			setTimeout(() => midAbort.abort(new Error("cancelled-delay")), 10);
+			await expect(promise).rejects.toThrow("cancelled-delay");
+		});
+
+		it("should convert Headers, tuple arrays, plain objects, and undefined via toHeaderRecord", () => {
+			expect(toHeaderRecord(undefined)).toEqual({});
+			expect(toHeaderRecord(new Headers({ "X-A": "1" }))).toEqual({ "x-a": "1" });
+			expect(toHeaderRecord([["X-B", "2"]])).toEqual({ "X-B": "2" });
+			expect(toHeaderRecord({ "X-C": "3" })).toEqual({ "X-C": "3" });
+		});
+
+		it("should safely ignore null bodies and cancel errors in cancelBodySafely", async () => {
+			await expect(cancelBodySafely(null)).resolves.toBeUndefined();
+			const fakeBody = {
+				cancel: vi.fn().mockRejectedValue(new Error("cancel failed")),
+			} as unknown as ReadableStream<Uint8Array>;
+			await expect(cancelBodySafely(fakeBody)).resolves.toBeUndefined();
+			expect(fakeBody.cancel).toHaveBeenCalledOnce();
+		});
+
+		it("should build DownloadError with createHttpError and default RetryOptions", () => {
+			const err = createHttpError(new Response(null, { status: 502, statusText: "" }));
+			expect(err.code).toBe("HTTP_502");
+			expect(err.statusCode).toBe(502);
+			expect(err.message).toBe("HTTP_502: Request failed");
+
+			const defaults = resolveRetryOptions();
+			expect(defaults.maxAttempts).toBe(3);
+			expect(defaults.baseDelayMs).toBe(500);
+		});
+	});
+
+	describe("DownloadMetrics", () => {
+		it("should resolve aggregate status for paused, partial, failed, canceled, and completed", () => {
+			expect(resolveAggregateStatus([{ status: DownloadStatus.PAUSED }, { status: DownloadStatus.COMPLETED }])).toBe(DownloadStatus.PAUSED);
+			expect(resolveAggregateStatus([{ status: DownloadStatus.COMPLETED }, { status: DownloadStatus.FAILED }])).toBe(DownloadStatus.PARTIAL);
+			expect(resolveAggregateStatus([{ status: DownloadStatus.COMPLETED }, { status: DownloadStatus.CANCELED }])).toBe(DownloadStatus.PARTIAL);
+			expect(resolveAggregateStatus([{ status: DownloadStatus.FAILED }])).toBe(DownloadStatus.FAILED);
+			expect(resolveAggregateStatus([{ status: DownloadStatus.CANCELED }])).toBe(DownloadStatus.CANCELED);
+			expect(resolveAggregateStatus([{ status: DownloadStatus.COMPLETED }])).toBe(DownloadStatus.COMPLETED);
+		});
+
+		it("should compute queue summary counts and aggregate progress without totalBytes", () => {
+			const files = [
+				{ status: DownloadStatus.QUEUED, downloadedBytes: 0, totalBytes: 0 },
+				{ status: DownloadStatus.DOWNLOADING, downloadedBytes: 10, totalBytes: 0 },
+				{ status: DownloadStatus.PAUSED, downloadedBytes: 5, totalBytes: 0 },
+				{ status: DownloadStatus.COMPLETED, downloadedBytes: 20, totalBytes: 0 },
+				{ status: DownloadStatus.FAILED, downloadedBytes: 0, totalBytes: 0 },
+				{ status: DownloadStatus.CANCELED, downloadedBytes: 0, totalBytes: 0 },
+			];
+			expect(computeQueueSummary(files)).toEqual({
+				total: 6,
+				queued: 1,
+				downloading: 1,
+				paused: 1,
+				completed: 1,
+				failed: 1,
+				canceled: 1,
+			});
+			expect(computeAggregateProgress(files)).toEqual({
+				downloadedBytes: 35,
+				totalBytes: 0,
+				percentage: (1 / 6) * 100,
+			});
+			expect(computeAggregateProgress([])).toEqual({
+				downloadedBytes: 0,
+				totalBytes: 0,
+				percentage: 0,
+			});
+			expect(isTerminalStatus(DownloadStatus.PARTIAL)).toBe(true);
+			expect(isTerminalStatus(DownloadStatus.DOWNLOADING)).toBe(false);
+			expect(() => validateConcurrency(0)).toThrowError(/Invalid concurrency/);
+		});
+	});
+
+	describe("DownloadError & sanitizePersistedOptions", () => {
+		it("should default message to code and preserve cause in DownloadError", () => {
+			const rootCause = new Error("root");
+			const err = new DownloadError("FILE_NOT_FOUND", undefined, { cause: rootCause });
+			expect(err.code).toBe("FILE_NOT_FOUND");
+			expect(err.message).toBe("FILE_NOT_FOUND");
+			expect(err.cause).toBe(rootCause);
+		});
+
+		it("should sanitize options across undefined, empty headers, Headers, tuples, and persistHeaders=true", () => {
+			expect(sanitizePersistedOptions(undefined)).toBeUndefined();
+			expect(sanitizePersistedOptions({ headers: {} })).toBeUndefined();
+			expect(sanitizePersistedOptions({ headers: new Headers({ Authorization: "Bearer x", "X-Keep": "1" }) }, false)).toEqual({
+				headers: { "x-keep": "1" },
+			});
+			expect(
+				sanitizePersistedOptions(
+					{
+						headers: [
+							["Authorization", "Bearer x"],
+							["X-Tuple", "2"],
+						],
+					},
+					true
+				)
+			).toEqual({
+				headers: { Authorization: "Bearer x", "X-Tuple": "2" },
 			});
 		});
 	});
