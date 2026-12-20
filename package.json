@@ -1,11 +1,21 @@
 {
   "name": "@heliomarpm/dl-stream",
-  "version": "0.1.10",
+  "version": "0.2.0",
   "description": "Simple library for queuing downloads",
   "type": "module",
   "main": "./dist/index.cjs",
   "module": "./dist/index.mjs",
   "types": "./dist/index.d.cts",
+  "exports": {
+    ".": {
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.cjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist/**/*"
+  ],
   "author": {
     "name": "Heliomar P. Marques",
     "email": "heliomarpm@proton.me",
@@ -29,9 +39,6 @@
   "publishConfig": {
     "heliomarpm:registry": "https://npm.pkg.github.com"
   },
-  "files": [
-    "dist/**/*"
-  ],
   "engines": {
     "node": ">=22.18.0"
   },
@@ -65,12 +72,5 @@
     "typedoc": "^0.28.20",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2"
-  },
-  "exports": {
-    ".": {
-      "import": "./dist/index.mjs",
-      "require": "./dist/index.cjs"
-    },
-    "./package.json": "./package.json"
   }
 }
