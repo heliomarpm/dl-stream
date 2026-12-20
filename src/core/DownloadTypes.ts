@@ -66,6 +66,9 @@ export interface ManagerRuntimeContext {
 	removeGroupFile: (group: InternalGroupEntry, fileId: string) => boolean;
 	checkGroupCompletion: (group: InternalGroupEntry) => void;
 	checkGlobalCompletion: () => void;
+	reconcileRootStatus: () => void;
+	executeFile: (fileId: string) => Promise<void>;
+	executeGroup: (groupId: string) => Promise<void>;
 	removePartFileSafely: (partPath?: string) => Promise<void>;
 	removeHlsTempDirSafely: (metadata?: Record<string, unknown>) => Promise<void>;
 	persistImmediately: () => void;

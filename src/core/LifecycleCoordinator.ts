@@ -76,9 +76,17 @@ export class LifecycleCoordinator {
 
 	private startGroup(group: InternalGroupEntry): void {
 		this.resumeGroupEntries(group);
-		if (!this.ctx.getRootPaused() && group.status === DownloadStatus.QUEUED) {
-			this.ctx.rootQueue.resume();
+		if (group.status !== DownloadStatus.QUEUED) {
+			return;
 		}
+		if (!this.ctx.getRootPaused()) {
+			this.ctx.rootQueue.resume();
+			return;
+		}
+		this.ctx.removeRootTask("group", group.id);
+		this.ctx.setRootCanceled(false);
+		this.ctx.setRootStatus(DownloadStatus.DOWNLOADING);
+		void this.ctx.executeGroup(group.id);
 	}
 
 	private startFile(file: InternalFileEntry): void {
@@ -91,23 +99,35 @@ export class LifecycleCoordinator {
 
 		if (file.groupId) {
 			const parentGroup = this.ctx.groups.get(file.groupId);
-			if (parentGroup) {
+			if (!this.ctx.getRootPaused() && parentGroup && !parentGroup.paused) {
 				this.ctx.removeGroupFile(parentGroup, file.id);
 				this.ctx.pushGroupFile(parentGroup, file.id, true);
-				if (!parentGroup.paused && parentGroup.active) {
+				if (parentGroup.active) {
 					parentGroup.queue.resume();
-				} else if (!parentGroup.active && !this.ctx.isRootTaskQueued("group", parentGroup.id)) {
+				} else if (!this.ctx.isRootTaskQueued("group", parentGroup.id)) {
 					this.ctx.pushRootTask({ kind: "group", id: parentGroup.id }, true);
 				}
+				return;
 			}
+			if (parentGroup) {
+				this.ctx.removeGroupFile(parentGroup, file.id);
+			}
+			this.ctx.setRootCanceled(false);
+			this.ctx.setRootStatus(DownloadStatus.DOWNLOADING);
+			void this.ctx.executeFile(file.id);
 			return;
 		}
 
-		this.ctx.removeRootTask("file", file.id);
-		this.ctx.pushRootTask({ kind: "file", id: file.id }, true);
 		if (!this.ctx.getRootPaused()) {
+			this.ctx.removeRootTask("file", file.id);
+			this.ctx.pushRootTask({ kind: "file", id: file.id }, true);
 			this.ctx.rootQueue.resume();
+			return;
 		}
+		this.ctx.removeRootTask("file", file.id);
+		this.ctx.setRootCanceled(false);
+		this.ctx.setRootStatus(DownloadStatus.DOWNLOADING);
+		void this.ctx.executeFile(file.id);
 	}
 
 	start(targetId?: string): void {
@@ -174,6 +194,9 @@ export class LifecycleCoordinator {
 			}
 		}
 		group.activeResolve?.();
+		if (this.ctx.getRootPaused()) {
+			this.ctx.reconcileRootStatus();
+		}
 	}
 
 	private pauseFile(file: InternalFileEntry): void {
@@ -195,6 +218,9 @@ export class LifecycleCoordinator {
 			abortRecord.controller.abort();
 		}
 		this.ctx.setFileStatus(file, DownloadStatus.PAUSED);
+		if (this.ctx.getRootPaused()) {
+			this.ctx.reconcileRootStatus();
+		}
 	}
 
 	pause(targetId?: string): void {
@@ -276,6 +302,9 @@ export class LifecycleCoordinator {
 		this.ctx.setGroupStatus(group, DownloadStatus.CANCELED);
 		group.activeResolve?.();
 		this.ctx.checkGlobalCompletion();
+		if (this.ctx.getRootPaused()) {
+			this.ctx.reconcileRootStatus();
+		}
 	}
 
 	private cancelFile(file: InternalFileEntry): void {
@@ -305,6 +334,9 @@ export class LifecycleCoordinator {
 			}
 		} else {
 			this.ctx.checkGlobalCompletion();
+		}
+		if (this.ctx.getRootPaused()) {
+			this.ctx.reconcileRootStatus();
 		}
 	}
 

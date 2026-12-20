@@ -116,6 +116,9 @@ class DownloadManager {
 			removeGroupFile: (group, fileId) => this.removeGroupFile(group, fileId),
 			checkGroupCompletion: (group) => this.checkGroupCompletion(group),
 			checkGlobalCompletion: () => this.checkGlobalCompletion(),
+			reconcileRootStatus: () => this.reconcileRootStatus(),
+			executeFile: (fileId) => this.fileExecutor.executeFile(fileId),
+			executeGroup: (groupId) => this.executeGroup(groupId),
 			removePartFileSafely: (partPath) => this.fileExecutor.removePartFileSafely(partPath),
 			removeHlsTempDirSafely: (metadata) => this.fileExecutor.removeHlsTempDirSafely(metadata),
 			persistImmediately: () => this.persistenceCoordinator.persistImmediately(),
@@ -330,6 +333,10 @@ class DownloadManager {
 			group.queue.resume();
 			this.checkGroupCompletion(group);
 		});
+
+		if (this.rootPaused && !this.rootCanceled) {
+			this.reconcileRootStatus();
+		}
 	}
 
 	private finalizeGroupStatus(group: InternalGroupEntry): void {
@@ -366,8 +373,28 @@ class DownloadManager {
 		this.checkGlobalCompletion();
 	}
 
+	private reconcileRootStatus(): void {
+		if (this.rootCanceled) {
+			return;
+		}
+		const allFiles = Array.from(this.files.values());
+		const allGroups = Array.from(this.groups.values());
+		if (allFiles.some((f) => f.status === DownloadStatus.DOWNLOADING) || allGroups.some((g) => g.active || g.status === DownloadStatus.DOWNLOADING)) {
+			this.setRootStatus(DownloadStatus.DOWNLOADING);
+		} else if (allFiles.length > 0 && allFiles.every((f) => isTerminalStatus(f.status))) {
+			this.setRootStatus(resolveAggregateStatus(allFiles));
+		} else if (allFiles.some((f) => f.status === DownloadStatus.PAUSED) || allGroups.some((g) => g.paused)) {
+			this.setRootStatus(DownloadStatus.PAUSED);
+		} else {
+			this.setRootStatus(DownloadStatus.QUEUED);
+		}
+	}
+
 	private checkGlobalCompletion(): void {
 		if (this.rootPaused || this.rootCanceled) {
+			if (this.rootPaused && !this.rootCanceled) {
+				this.reconcileRootStatus();
+			}
 			return;
 		}
 		const allFiles = Array.from(this.files.values());
