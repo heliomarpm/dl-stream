@@ -6,7 +6,7 @@ import { pipeline } from "node:stream/promises";
 
 import type { DownloadFileResult } from "../core/Controller";
 import { DownloadError } from "../core/errors";
-import type { DownloadFileInput, DownloadProgress, DownloadRequestOptions, WarningEvent } from "../core/interfaces";
+import type { DownloadFileInput, DownloadProgress, DownloadRequestOptions, RetryEvent, RetryOptions, WarningEvent } from "../core/interfaces";
 import { FileHelper, SpeedFormatter } from "../core/utils";
 import { TaskQueue } from "../core/utils/TaskQueue";
 import { FfmpegRemuxer } from "./FfmpegRemuxer";
@@ -15,10 +15,40 @@ import { HlsParser } from "./HlsParser";
 import type { HlsByteRange, HlsMediaPlaylist, HlsPersistedMetadata, HlsSegment } from "./types";
 
 const DEFAULT_SEGMENT_CONCURRENCY = 4;
+const DEFAULT_RETRY_OPTIONS: Required<RetryOptions> = {
+	maxAttempts: 3,
+	baseDelayMs: 500,
+	maxDelayMs: 15000,
+	retryableStatusCodes: [408, 429, 500, 502, 503, 504],
+};
+
+function abortableDelay(ms: number, signal?: AbortSignal): Promise<void> {
+	if (ms <= 0) {
+		return Promise.resolve();
+	}
+	if (signal?.aborted) {
+		return Promise.reject(signal.reason instanceof Error ? signal.reason : new DOMException("Aborted", "AbortError"));
+	}
+	return new Promise<void>((resolve, reject) => {
+		const onAbort = () => {
+			clearTimeout(timer);
+			reject(signal?.reason instanceof Error ? signal.reason : new DOMException("Aborted", "AbortError"));
+		};
+		const timer = setTimeout(() => {
+			signal?.removeEventListener("abort", onAbort);
+			resolve();
+		}, ms);
+		signal?.addEventListener("abort", onAbort, { once: true });
+	});
+}
 
 export type HlsControllerInput = DownloadFileInput & {
 	groupId?: string;
 	persistedHls?: HlsPersistedMetadata;
+	prefetchedPlaylist?: {
+		content: string;
+		finalUrl: string;
+	};
 };
 
 async function fileHasContent(targetPath: string): Promise<boolean> {
@@ -90,6 +120,10 @@ export class HlsController {
 		this.events.emit("warning", event);
 	}
 
+	private emitRetry(event: RetryEvent): void {
+		this.events.emit("retry", event);
+	}
+
 	private emitHlsMetadata(meta: HlsPersistedMetadata): void {
 		this.events.emit("hlsMetadata", meta);
 	}
@@ -105,15 +139,60 @@ export class HlsController {
 		return { text: await response.text(), finalUrl: response.url || url };
 	}
 
-	private async downloadSegmentBuffer(url: string, options: DownloadRequestOptions | undefined, byteRange: HlsByteRange | undefined, signal?: AbortSignal): Promise<Buffer> {
+	private resolveRetryOptions(retry?: RetryOptions): Required<RetryOptions> {
+		return {
+			maxAttempts: Math.max(1, retry?.maxAttempts ?? DEFAULT_RETRY_OPTIONS.maxAttempts),
+			baseDelayMs: Math.max(0, retry?.baseDelayMs ?? DEFAULT_RETRY_OPTIONS.baseDelayMs),
+			maxDelayMs: Math.max(0, retry?.maxDelayMs ?? DEFAULT_RETRY_OPTIONS.maxDelayMs),
+			retryableStatusCodes: retry?.retryableStatusCodes ?? DEFAULT_RETRY_OPTIONS.retryableStatusCodes,
+		};
+	}
+
+	private async downloadSegmentBuffer(
+		url: string,
+		options: DownloadRequestOptions | undefined,
+		byteRange: HlsByteRange | undefined,
+		signal: AbortSignal | undefined,
+		retry: Required<RetryOptions>,
+		meta: { fileId?: string; groupId?: string }
+	): Promise<Buffer> {
 		const { timeout: _t, signal: _s, headers: _h, ...fetchInit } = options ?? {};
-		const response = await fetch(url, { ...fetchInit, headers: buildFetchHeaders(options, byteRange), signal });
-		if (!response.ok) {
-			throw new DownloadError(`HTTP_${response.status}` as `HTTP_${number}`, `HTTP_${response.status}: ${response.statusText || "Segment download failed"}`, {
-				statusCode: response.status,
-			});
+
+		for (let attempt = 1; attempt <= retry.maxAttempts; attempt++) {
+			try {
+				const response = await fetch(url, { ...fetchInit, headers: buildFetchHeaders(options, byteRange), signal });
+				if (!response.ok) {
+					const httpError = new DownloadError(
+						`HTTP_${response.status}` as `HTTP_${number}`,
+						`HTTP_${response.status}: ${response.statusText || "Segment download failed"}`,
+						{
+							statusCode: response.status,
+						}
+					);
+					await response.body?.cancel().catch(() => {});
+					throw httpError;
+				}
+				return Buffer.from(await response.arrayBuffer());
+			} catch (error: unknown) {
+				const normalizedError = error instanceof Error ? error : new Error(String(error));
+				const isNonRetryable = error instanceof DownloadError && error.statusCode !== undefined && !retry.retryableStatusCodes.includes(error.statusCode);
+				if (signal?.aborted || isNonRetryable || attempt >= retry.maxAttempts) {
+					throw normalizedError;
+				}
+				const delayMs = Math.min(retry.baseDelayMs * 2 ** (attempt - 1), retry.maxDelayMs);
+				this.emitRetry({
+					fileId: meta.fileId,
+					groupId: meta.groupId,
+					attempt,
+					maxAttempts: retry.maxAttempts,
+					delayMs,
+					error: normalizedError,
+				});
+				await abortableDelay(delayMs, signal);
+			}
 		}
-		return Buffer.from(await response.arrayBuffer());
+
+		throw new Error("Segment download failed after maximum retry attempts");
 	}
 
 	private async downloadTrackSegments(
@@ -124,6 +203,8 @@ export class HlsController {
 		concurrency: number,
 		options: DownloadRequestOptions | undefined,
 		signal: AbortSignal | undefined,
+		retry: Required<RetryOptions>,
+		meta: { fileId?: string; groupId?: string },
 		onSegmentDone: (segmentIndex: number, bytes: number) => void
 	): Promise<string[]> {
 		const filePaths: string[] = [];
@@ -133,7 +214,7 @@ export class HlsController {
 		if (playlist.map) {
 			const initPath = path.join(tempDir, `${prefix}_init.mp4`);
 			if (!(await fileHasContent(initPath))) {
-				const initBuf = await this.downloadSegmentBuffer(playlist.map.url, options, playlist.map.byteRange, signal);
+				const initBuf = await this.downloadSegmentBuffer(playlist.map.url, options, playlist.map.byteRange, signal, retry, meta);
 				await fsPromises.writeFile(initPath, initBuf);
 			}
 			filePaths.push(initPath);
@@ -160,7 +241,7 @@ export class HlsController {
 					throw new DOMException("Aborted", "AbortError");
 				}
 				const segPath = path.join(tempDir, `${prefix}_seg_${String(segment.index).padStart(6, "0")}.bin`);
-				let data = await this.downloadSegmentBuffer(segment.url, options, segment.byteRange, signal);
+				let data = await this.downloadSegmentBuffer(segment.url, options, segment.byteRange, signal, retry, meta);
 
 				if (segment.key?.method === "AES-128" && segment.key.uri) {
 					const key = await this.decryptor.fetchKey(segment.key.uri, options, signal);
@@ -221,6 +302,7 @@ export class HlsController {
 		const remuxMode = hlsOptions.remux ?? "auto";
 		const ffmpegPath = hlsOptions.ffmpegPath ?? "ffmpeg";
 		const demuxedWithoutFfmpeg = hlsOptions.demuxedWithoutFfmpeg ?? "fail";
+		const retry = this.resolveRetryOptions(item.retry);
 		const conflictPolicy = item.conflictPolicy ?? "overwrite";
 
 		await FileHelper.ensureDir(directory);
@@ -232,7 +314,9 @@ export class HlsController {
 			videoPlaylistUrl = item.persistedHls.variantUrl;
 			audioPlaylistUrl = item.persistedHls.audioUrl;
 		} else {
-			const rootFetch = await this.fetchText(item.url, item.options, signal);
+			const rootFetch = item.prefetchedPlaylist
+				? { text: item.prefetchedPlaylist.content, finalUrl: item.prefetchedPlaylist.finalUrl }
+				: await this.fetchText(item.url, item.options, signal);
 			const firstLine = rootFetch.text
 				.replace(/^\uFEFF/, "")
 				.split(/\r?\n/)
@@ -317,14 +401,26 @@ export class HlsController {
 			});
 		};
 
-		const videoSegPaths = await this.downloadTrackSegments(videoPlaylist, tempDir, "video", completedVideoSet, segmentConcurrency, item.options, signal, (_idx, bytes) => {
-			totalDownloadedBytes += bytes;
-			emitMeta();
-			reportProgress();
-		});
+		const eventMeta = { fileId: item.id, groupId: item.groupId };
+		const videoSegPaths = await this.downloadTrackSegments(
+			videoPlaylist,
+			tempDir,
+			"video",
+			completedVideoSet,
+			segmentConcurrency,
+			item.options,
+			signal,
+			retry,
+			eventMeta,
+			(_idx, bytes) => {
+				totalDownloadedBytes += bytes;
+				emitMeta();
+				reportProgress();
+			}
+		);
 
 		const audioSegPaths = audioPlaylist
-			? await this.downloadTrackSegments(audioPlaylist, tempDir, "audio", completedAudioSet, segmentConcurrency, item.options, signal, (_idx, bytes) => {
+			? await this.downloadTrackSegments(audioPlaylist, tempDir, "audio", completedAudioSet, segmentConcurrency, item.options, signal, retry, eventMeta, (_idx, bytes) => {
 					totalDownloadedBytes += bytes;
 					emitMeta();
 					reportProgress();
@@ -411,6 +507,10 @@ export class HlsController {
 
 	onWarning(callback: (event: WarningEvent) => void): void {
 		this.events.on("warning", callback);
+	}
+
+	onRetry(callback: (event: RetryEvent) => void): void {
+		this.events.on("retry", callback);
 	}
 
 	onHlsMetadata(callback: (meta: HlsPersistedMetadata) => void): void {

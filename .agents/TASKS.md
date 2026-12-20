@@ -1,7 +1,7 @@
 # Tarefas do Projeto
 
 > **Meta:** implementação das Specs 001 (fila unificada e controle granular), 002 (pausa/retomada persistente) e 003 (HLS/.m3u8) no `@heliomarpm/dl-stream`\
-> **Organização:** Prioridade simples | **Status:** em desenvolvimento | **Progresso:** 27/28 (96%) | **WIP:** 0/2 | **Atualizado em:** 2026-12-19
+> **Organização:** Prioridade simples | **Status:** em desenvolvimento | **Progresso:** 31/32 (96%) | **WIP:** 0/2 | **Atualizado em:** 2026-12-19
 
 ## Em progresso
 
@@ -36,6 +36,23 @@
 (nenhum)
 
 ## Concluídas recentemente
+
+- [x] **T-034 · P1 · Implementar `retry(targetId?)`, `remove(targetId)` e `clearCompleted()` em `DownloadManager`** (2026-12-19)
+  - Origem: manual | Dep.: nenhuma
+  - Arquivos: [DownloadManager.ts](../src/core/DownloadManager.ts), [test/dm.test.ts](../test/dm.test.ts)
+  - Evidência: `test/dm.test.ts` (11/11 passaram), `npm run typecheck` (exit 0), `npm run build` (exit 0).
+- [x] **T-033 · P1 · Retornar função `unsubscribe` (`() => void`) em todos os métodos `on*` de `DownloadManager`** (2026-12-19)
+  - Origem: manual | Dep.: nenhuma
+  - Arquivos: [DownloadManager.ts](../src/core/DownloadManager.ts), [test/dm.test.ts](../test/dm.test.ts)
+  - Evidência: `test/dm.test.ts` (11/11 passaram).
+- [x] **T-032 · P1 · Implementar retry com backoff exponencial por segmento em `HlsController`** (2026-12-19)
+  - Origem: manual | Dep.: nenhuma
+  - Arquivos: [HlsController.ts](../src/hls/HlsController.ts), [DownloadManager.ts](../src/core/DownloadManager.ts), [test/hls.test.ts](../test/hls.test.ts)
+  - Evidência: `test/hls.test.ts` (10/10 passaram), `npx biome check --write src/hls/HlsController.ts` (exit 0).
+- [x] **T-031 · P1 · Detectar HLS em runtime pelo header `Content-Type` para URLs sem extensão `.m3u8`** (2026-12-19)
+  - Origem: manual | Dep.: nenhuma
+  - Arquivos: [Controller.ts](../src/core/Controller.ts), [HlsController.ts](../src/hls/HlsController.ts), [DownloadManager.ts](../src/core/DownloadManager.ts), [test/hls.test.ts](../test/hls.test.ts)
+  - Evidência: `npm test` (6/6 suites, 67/67 testes passaram) e `npm run build` (exit 0).
 
 - [x] **T-029 · P2 · Integrar detecção HLS em `DownloadManager`/`Controller`, exportar em `src/index.ts` e cobrir `CA-01`..`CA-08`** (2026-12-19)
   - Origem: spec 003 / T-05 | Dep.: T-028

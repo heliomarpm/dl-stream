@@ -294,6 +294,85 @@ describe("DownloadManager", () => {
 		expect(completeSpy).toHaveBeenCalledOnce();
 	});
 
+	it("should return unsubscribe functions from all event registration methods (T-033)", async () => {
+		vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("hello", { status: 200, headers: { "content-length": "5" } }));
+
+		const dm = new DownloadManager();
+		const progressSpy = vi.fn();
+		const statusSpy = vi.fn();
+		const completeSpy = vi.fn();
+
+		const offProgress = dm.onProgress(progressSpy);
+		const offStatus = dm.onStatusChange(statusSpy);
+		const offComplete = dm.onComplete(completeSpy);
+
+		offProgress();
+		offStatus();
+		offComplete();
+
+		dm.addFile({ id: "u1", url: "https://example.com/u1.txt", directory: TEST_DIR, fileName: "u1.txt" });
+		const done = new Promise<void>((resolve) => dm.onComplete(() => resolve()));
+		dm.start();
+		await done;
+
+		expect(progressSpy).not.toHaveBeenCalled();
+		expect(statusSpy).not.toHaveBeenCalled();
+		expect(completeSpy).not.toHaveBeenCalled();
+	});
+
+	it("should support retry(), remove() and clearCompleted() lifecycle operations (T-034)", async () => {
+		let shouldFail = true;
+		vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+			if (String(input).includes("fail") && shouldFail) {
+				return new Response(null, { status: 404, statusText: "Not Found" });
+			}
+			return new Response("ok", { status: 200, headers: { "content-length": "2" } });
+		});
+
+		const dm = new DownloadManager({ concurrency: 2 });
+		const okId = dm.addFile({ id: "ok-clear", url: "https://example.com/ok.txt", directory: TEST_DIR, fileName: "ok.txt" });
+		const failId = dm.addFile({ id: "fail-retry", url: "https://example.com/fail.txt", directory: TEST_DIR, fileName: "fail.txt" });
+
+		const firstDone = new Promise<void>((resolve) => {
+			const off = dm.onComplete(() => {
+				off();
+				resolve();
+			});
+		});
+		dm.start();
+		await firstDone;
+
+		expect(dm.getStatus(okId)).toBe(DownloadStatus.COMPLETED);
+		expect(dm.getStatus(failId)).toBe(DownloadStatus.FAILED);
+		expect(dm.getStatus()).toBe(DownloadStatus.PARTIAL);
+
+		// Retry failed file keeping the same ID
+		shouldFail = false;
+		const secondDone = new Promise<void>((resolve) => {
+			const off = dm.onComplete(() => {
+				off();
+				resolve();
+			});
+		});
+		dm.retry(failId);
+		await secondDone;
+
+		expect(dm.getStatus(failId)).toBe(DownloadStatus.COMPLETED);
+		expect(dm.getStatus()).toBe(DownloadStatus.COMPLETED);
+
+		// Remove completed files
+		const removedCount = dm.clearCompleted();
+		expect(removedCount).toBe(2);
+		expect(dm.getSnapshot().files).toHaveLength(0);
+
+		// remove() on group & unknown ID
+		const groupId = dm.addGroup({ id: "g-rem", files: [{ id: "g-rem-f1", url: "https://example.com/a.txt" }] });
+		dm.remove(groupId);
+		expect(dm.getSnapshot().groups).toHaveLength(0);
+		expect(dm.getSnapshot().files).toHaveLength(0);
+		expect(() => dm.remove("missing-id")).toThrowError(/Target not found/);
+	});
+
 	it("should declare engines.node >=22.18.0 and zero runtime dependencies (CA-11)", () => {
 		const pkg = JSON.parse(readFileSync("./package.json", "utf8")) as {
 			engines?: { node?: string };

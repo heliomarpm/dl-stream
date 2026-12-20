@@ -465,4 +465,81 @@ describe("Spec 003 - HLS (.m3u8) Support", () => {
 		expect(readFileSync(path.join(TEST_DIR, "final.mp4"), "utf8")).toBe("REMUXED-MP4");
 		expect(existsSync(path.join(TEST_DIR, ".hls-demux-remux"))).toBe(false);
 	});
+
+	it("should detect HLS at runtime via Content-Type for URLs without .m3u8 extension (T-031)", async () => {
+		const playlist = ["#EXTM3U", "#EXTINF:2.0,", "chunk0.ts", "#EXT-X-ENDLIST"].join("\n");
+		const server = await startHlsServer((req, res) => {
+			if (req.url === "/stream?id=123") {
+				res.writeHead(200, { "Content-Type": "application/vnd.apple.mpegurl" });
+				res.end(playlist);
+			} else if (req.url === "/chunk0.ts") {
+				res.writeHead(200, { "Content-Type": "video/mp2t" });
+				res.end(Buffer.from("DYNAMIC-HLS"));
+			} else {
+				res.writeHead(404);
+				res.end();
+			}
+		});
+		serversToClose.push(server);
+
+		const dm = new DownloadManager();
+		dm.addFile({
+			id: "dynamic-hls",
+			url: `${server.url}/stream?id=123`,
+			directory: TEST_DIR,
+			fileName: "dynamic.ts",
+		});
+
+		const done = new Promise<void>((resolve) => dm.onComplete(() => resolve()));
+		dm.start();
+		await done;
+
+		expect(dm.getStatus("dynamic-hls")).toBe(DownloadStatus.COMPLETED);
+		expect(readFileSync(path.join(TEST_DIR, "dynamic.ts"), "utf8")).toBe("DYNAMIC-HLS");
+	});
+
+	it("should retry transient 503 segment errors with exponential backoff (T-032)", async () => {
+		let seg0Attempts = 0;
+		const playlist = ["#EXTM3U", "#EXTINF:2.0,", "flaky.ts", "#EXT-X-ENDLIST"].join("\n");
+		const server = await startHlsServer((req, res) => {
+			if (req.url === "/flaky.m3u8") {
+				res.writeHead(200, { "Content-Type": "application/vnd.apple.mpegurl" });
+				res.end(playlist);
+			} else if (req.url === "/flaky.ts") {
+				seg0Attempts++;
+				if (seg0Attempts <= 2) {
+					res.writeHead(503, { "Content-Type": "text/plain" });
+					res.end("temporary error");
+				} else {
+					res.writeHead(200, { "Content-Type": "video/mp2t" });
+					res.end(Buffer.from("RECOVERED"));
+				}
+			} else {
+				res.writeHead(404);
+				res.end();
+			}
+		});
+		serversToClose.push(server);
+
+		const retries: number[] = [];
+		const dm = new DownloadManager();
+		dm.onRetry((event) => retries.push(event.attempt));
+		dm.addFile({
+			id: "flaky-hls",
+			url: `${server.url}/flaky.m3u8`,
+			directory: TEST_DIR,
+			fileName: "flaky.ts",
+			retry: { maxAttempts: 3, baseDelayMs: 10, maxDelayMs: 40 },
+			hls: { remux: "never" },
+		});
+
+		const done = new Promise<void>((resolve) => dm.onComplete(() => resolve()));
+		dm.start();
+		await done;
+
+		expect(seg0Attempts).toBe(3);
+		expect(retries).toEqual([1, 2]);
+		expect(dm.getStatus("flaky-hls")).toBe(DownloadStatus.COMPLETED);
+		expect(readFileSync(path.join(TEST_DIR, "flaky.ts"), "utf8")).toBe("RECOVERED");
+	});
 });

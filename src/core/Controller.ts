@@ -4,6 +4,7 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 
+import { isHlsContentType } from "../hls/HlsParser";
 import { DownloadError, type DownloadErrorCode } from "./errors";
 import type { DownloadFileInput, DownloadProgress, RetryEvent, RetryOptions, WarningEvent } from "./interfaces";
 import type { ResumeUnsupportedPolicy } from "./persistence";
@@ -38,6 +39,10 @@ export interface DownloadFileResult {
 	etag?: string;
 	lastModified?: string;
 	skipped: boolean;
+	hlsDetected?: {
+		content: string;
+		finalUrl: string;
+	};
 }
 
 export type ControllerDownloadInput = DownloadFileInput & {
@@ -360,6 +365,21 @@ class Controller {
 						});
 						activeOffset = 0;
 					}
+				}
+
+				if (!appendMode && isHlsContentType(response.headers.get("content-type"))) {
+					const content = await response.text();
+					return {
+						fileName: item.fileName ?? "",
+						fullPath: "",
+						downloadedBytes: 0,
+						totalBytes: 0,
+						skipped: false,
+						hlsDetected: {
+							content,
+							finalUrl: response.url || item.url,
+						},
+					};
 				}
 
 				if (!appendMode) {

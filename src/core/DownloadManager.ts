@@ -400,7 +400,7 @@ class DownloadManager {
 				lastModified?: string;
 			};
 
-			if (shouldUseHls) {
+			const runHls = async (prefetchedPlaylist?: { content: string; finalUrl: string }) => {
 				const hlsController = new HlsController();
 				hlsController.onProgress((progress: DownloadProgress) => {
 					file.fileName = progress.fileName;
@@ -408,6 +408,9 @@ class DownloadManager {
 					file.totalBytes = progress.totalBytes;
 					this.schedulePersist();
 					this.events.emit("progress", { ...progress, fileId: file.id, groupId: file.groupId });
+				});
+				hlsController.onRetry((event: RetryEvent) => {
+					this.events.emit("retry", { ...event, fileId: file.id, groupId: file.groupId });
 				});
 				hlsController.onWarning((event: WarningEvent) => {
 					this.events.emit("warning", { ...event, fileId: file.id, groupId: file.groupId });
@@ -417,7 +420,7 @@ class DownloadManager {
 					this.persistImmediately();
 				});
 
-				result = await hlsController.downloadHls({
+				return hlsController.downloadHls({
 					id: file.id,
 					groupId: file.groupId,
 					url: file.url,
@@ -428,7 +431,12 @@ class DownloadManager {
 					retry: file.retry,
 					hls: file.hls,
 					persistedHls: file.metadata?.hls as HlsPersistedMetadata | undefined,
+					prefetchedPlaylist,
 				});
+			};
+
+			if (shouldUseHls) {
+				result = await runHls();
 			} else {
 				const controller = new Controller(this.displayLog);
 				controller.onProgress((progress: DownloadProgress) => {
@@ -453,7 +461,7 @@ class DownloadManager {
 					this.events.emit("warning", { ...event, fileId: file.id, groupId: file.groupId });
 				});
 
-				result = await controller.downloadFile({
+				const httpResult = await controller.downloadFile({
 					id: file.id,
 					groupId: file.groupId,
 					url: file.url,
@@ -468,6 +476,8 @@ class DownloadManager {
 					conflictPolicy: file.conflictPolicy,
 					retry: file.retry,
 				});
+
+				result = httpResult.hlsDetected ? await runHls(httpResult.hlsDetected) : httpResult;
 			}
 
 			if (abortRecord.reason === "paused") {
@@ -1218,28 +1228,193 @@ class DownloadManager {
 		};
 	}
 
-	onProgress(callback: (progress: DownloadProgress) => void) {
+	/** Re-enqueues failed downloads globally, for a group, or for a single file keeping the same IDs. */
+	retry(targetId?: string): void {
+		const requeueFile = (file: InternalFileEntry): void => {
+			if (file.status !== DownloadStatus.FAILED) {
+				return;
+			}
+			this.setFileStatus(file, DownloadStatus.QUEUED);
+			if (file.groupId) {
+				const parentGroup = this.groups.get(file.groupId);
+				if (parentGroup) {
+					this.pushGroupFile(parentGroup, file.id, true);
+					if (isTerminalStatus(parentGroup.status)) {
+						this.setGroupStatus(parentGroup, DownloadStatus.QUEUED);
+					}
+					if (!parentGroup.active && !this.isRootTaskQueued("group", parentGroup.id)) {
+						this.pushRootTask({ kind: "group", id: parentGroup.id }, true);
+					}
+					if (!parentGroup.paused && parentGroup.active) {
+						parentGroup.queue.resume();
+					}
+				}
+			} else {
+				this.pushRootTask({ kind: "file", id: file.id }, true);
+			}
+		};
+
+		if (targetId === undefined) {
+			let count = 0;
+			for (const file of this.files.values()) {
+				if (file.status === DownloadStatus.FAILED) {
+					requeueFile(file);
+					count++;
+				}
+			}
+			if (count > 0) {
+				this.resetRootIfTerminal();
+				if (!this.rootPaused) {
+					this.rootQueue.resume();
+				}
+			}
+			return;
+		}
+
+		const group = this.groups.get(targetId);
+		if (group) {
+			let count = 0;
+			for (const fileId of group.fileIds) {
+				const file = this.files.get(fileId);
+				if (file && file.status === DownloadStatus.FAILED) {
+					requeueFile(file);
+					count++;
+				}
+			}
+			if (count > 0) {
+				this.resetRootIfTerminal();
+				if (!this.rootPaused) {
+					this.rootQueue.resume();
+				}
+			}
+			return;
+		}
+
+		const file = this.files.get(targetId);
+		if (file) {
+			if (file.status === DownloadStatus.FAILED) {
+				requeueFile(file);
+				this.resetRootIfTerminal();
+				if (!this.rootPaused) {
+					this.rootQueue.resume();
+				}
+			}
+			return;
+		}
+
+		throw new DownloadError("ITEM_NOT_FOUND", `Target not found: ${targetId}`);
+	}
+
+	/** Removes a file or group from memory (canceling it first if non-terminal). */
+	remove(targetId: string): void {
+		const group = this.groups.get(targetId);
+		if (group) {
+			if (!isTerminalStatus(group.status)) {
+				this.cancel(targetId);
+			}
+			this.removeRootTask("group", group.id);
+			for (const fileId of group.fileIds) {
+				this.queuedGroupFileIds.delete(fileId);
+				this.files.delete(fileId);
+			}
+			this.groups.delete(group.id);
+			this.persistImmediately();
+			return;
+		}
+
+		const file = this.files.get(targetId);
+		if (file) {
+			if (!isTerminalStatus(file.status)) {
+				this.cancel(targetId);
+			}
+			if (file.groupId) {
+				const parentGroup = this.groups.get(file.groupId);
+				if (parentGroup) {
+					this.removeGroupFile(parentGroup, file.id);
+					parentGroup.fileIds = parentGroup.fileIds.filter((id) => id !== file.id);
+				}
+			} else {
+				this.removeRootTask("file", file.id);
+			}
+			this.files.delete(file.id);
+			this.persistImmediately();
+			return;
+		}
+
+		throw new DownloadError("ITEM_NOT_FOUND", `Target not found: ${targetId}`);
+	}
+
+	/** Removes completed files (and any completed groups that become empty). Returns the number of removed files. */
+	clearCompleted(): number {
+		let removedCount = 0;
+
+		for (const [fileId, file] of Array.from(this.files.entries())) {
+			if (file.status !== DownloadStatus.COMPLETED) {
+				continue;
+			}
+			if (file.groupId) {
+				const parentGroup = this.groups.get(file.groupId);
+				if (parentGroup) {
+					parentGroup.fileIds = parentGroup.fileIds.filter((id) => id !== fileId);
+				}
+			}
+			this.files.delete(fileId);
+			removedCount++;
+		}
+
+		for (const [groupId, group] of Array.from(this.groups.entries())) {
+			if (group.status === DownloadStatus.COMPLETED && group.fileIds.length === 0) {
+				this.groups.delete(groupId);
+			}
+		}
+
+		if (removedCount > 0) {
+			this.persistImmediately();
+		}
+
+		return removedCount;
+	}
+
+	onProgress(callback: (progress: DownloadProgress) => void): () => void {
 		this.events.on("progress", callback);
+		return () => {
+			this.events.off("progress", callback);
+		};
 	}
 
-	onStatusChange(callback: (event: StatusChangeEvent) => void) {
+	onStatusChange(callback: (event: StatusChangeEvent) => void): () => void {
 		this.events.on("statusChange", callback);
+		return () => {
+			this.events.off("statusChange", callback);
+		};
 	}
 
-	onError(callback: (event: ErrorEvent) => void) {
+	onError(callback: (event: ErrorEvent) => void): () => void {
 		this.events.on("error", callback);
+		return () => {
+			this.events.off("error", callback);
+		};
 	}
 
-	onComplete(callback: () => void) {
+	onComplete(callback: () => void): () => void {
 		this.events.on("complete", callback);
+		return () => {
+			this.events.off("complete", callback);
+		};
 	}
 
-	onRetry(callback: (event: RetryEvent) => void) {
+	onRetry(callback: (event: RetryEvent) => void): () => void {
 		this.events.on("retry", callback);
+		return () => {
+			this.events.off("retry", callback);
+		};
 	}
 
-	onWarning(callback: (event: WarningEvent) => void) {
+	onWarning(callback: (event: WarningEvent) => void): () => void {
 		this.events.on("warning", callback);
+		return () => {
+			this.events.off("warning", callback);
+		};
 	}
 }
 
