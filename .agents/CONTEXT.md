@@ -54,7 +54,7 @@ Biblioteca Node.js em TypeScript com **zero dependências de runtime** para gere
 │   │   ├── types/              # DownloadStatus (inclui PARTIAL) e ConflictPolicy
 │   │   └── utils/              # TaskQueue, FileHelper, SpeedFormatter, ConsoleLog, ChecksumHelper, BandwidthThrottle
 │   └── hls/                    # HlsParser, inspectHls, HlsDecryptor, FfmpegRemuxer, HlsController
-└── test/                       # Testes unitários (controller, dm, queue, utils, persistence, hls)
+└── tests/                       # Testes unitários (controller, dm, queue, utils, persistence, hls)
 ```
 
 ## Índice da documentação

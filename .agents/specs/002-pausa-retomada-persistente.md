@@ -118,6 +118,7 @@ export interface RestoreResult {
 ```
 
 **Códigos de erro/aviso padronizados:**
+
 - `RESUME_NOT_SUPPORTED`: servidor não retornou `206 Partial Content` ao receber `Range`.
 - `REMOTE_FILE_CHANGED`: `ETag` ou `Last-Modified` diverge do valor persistido.
 - `STATE_STORE_CORRUPTED`: arquivo de estado inválido ou versão incompatível.
@@ -226,22 +227,22 @@ erDiagram
 
 ## 11. Rastreabilidade
 
-| Requisito | Critério | Teste | Tarefa |
-| :--- | :--- | :--- | :--- |
-| RF-01 | CA-01 | `test/persistence.test.ts` (CA-01) | T-01 |
-| RF-02 | CA-01 | `test/persistence.test.ts` (CA-01) | T-01 |
-| RF-03 | CA-02 | `test/persistence.test.ts` (CA-02) | T-03 |
-| RF-04 | CA-03 | `test/persistence.test.ts` (CA-03) | T-04 |
-| RF-05 | CA-02 | `test/persistence.test.ts` (CA-02) | T-03 |
-| RF-06 | CA-02 | `test/persistence.test.ts` (CA-02) | T-03 |
-| RF-07 | CA-04, CA-05 | `test/persistence.test.ts` (CA-04, CA-05) | T-03 |
-| RF-08 | CA-06 | `test/persistence.test.ts` (CA-06) | T-04 |
-| RF-09 | CA-07 | `test/persistence.test.ts` (CA-07) | T-04 |
-| RF-10 | CA-06 | `test/persistence.test.ts` (CA-06) | T-04 |
-| RNF-01 | CA-06 | `test/persistence.test.ts` (CA-06) | T-04 |
-| RNF-02 | CA-08 | `test/persistence.test.ts` (CA-08) | T-01 |
-| RNF-03 | CA-09 | `test/persistence.test.ts` (CA-09) | T-02 |
-| RNF-04 | CA-01 | `test/persistence.test.ts` (CA-01) | T-01 |
+| Requisito | Critério     | Teste                                      | Tarefa |
+| :-------- | :----------- | :----------------------------------------- | :----- |
+| RF-01     | CA-01        | `tests/persistence.test.ts` (CA-01)        | T-01   |
+| RF-02     | CA-01        | `tests/persistence.test.ts` (CA-01)        | T-01   |
+| RF-03     | CA-02        | `tests/persistence.test.ts` (CA-02)        | T-03   |
+| RF-04     | CA-03        | `tests/persistence.test.ts` (CA-03)        | T-04   |
+| RF-05     | CA-02        | `tests/persistence.test.ts` (CA-02)        | T-03   |
+| RF-06     | CA-02        | `tests/persistence.test.ts` (CA-02)        | T-03   |
+| RF-07     | CA-04, CA-05 | `tests/persistence.test.ts` (CA-04, CA-05) | T-03   |
+| RF-08     | CA-06        | `tests/persistence.test.ts` (CA-06)        | T-04   |
+| RF-09     | CA-07        | `tests/persistence.test.ts` (CA-07)        | T-04   |
+| RF-10     | CA-06        | `tests/persistence.test.ts` (CA-06)        | T-04   |
+| RNF-01    | CA-06        | `tests/persistence.test.ts` (CA-06)        | T-04   |
+| RNF-02    | CA-08        | `tests/persistence.test.ts` (CA-08)        | T-01   |
+| RNF-03    | CA-09        | `tests/persistence.test.ts` (CA-09)        | T-02   |
+| RNF-04    | CA-01        | `tests/persistence.test.ts` (CA-01)        | T-01   |
 
 ## 12. Glossário
 
@@ -251,8 +252,8 @@ erDiagram
 
 ## 13. Histórico de alterações
 
-| Versão | Data | Tipo | Resumo |
-| :--- | :--- | :--- | :--- |
-| 0.1.0 | 2026-12-19 | criação | Primeira versão da especificação (rascunho) |
-| 0.1.0 | 2026-12-19 | aprovação | Especificação aprovada pelo usuário |
-| 0.1.0 | 2026-12-19 | implementação | Implementada (T-020..T-024); 55/55 testes, typecheck, build e Biome verdes |
+| Versão | Data       | Tipo          | Resumo                                                                     |
+| :----- | :--------- | :------------ | :------------------------------------------------------------------------- |
+| 0.1.0  | 2026-12-19 | criação       | Primeira versão da especificação (rascunho)                                |
+| 0.1.0  | 2026-12-19 | aprovação     | Especificação aprovada pelo usuário                                        |
+| 0.1.0  | 2026-12-19 | implementação | Implementada (T-020..T-024); 55/55 testes, typecheck, build e Biome verdes |

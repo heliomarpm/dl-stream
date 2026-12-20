@@ -6,7 +6,7 @@
 
 - Arquivos de classes, interfaces, enums e utilitários usam `PascalCase` (`DownloadManager.ts`, `FileHelper.ts`, `DownloadStatus.ts`). (Origem: `src/core/`)
 - Re-exportações agrupadas em arquivos `index.ts` (barrel exports). (Origem: `src/index.ts`, `src/core/interfaces/index.ts`, `src/core/utils/index.ts`)
-- Arquivos de teste usam sufixo `.test.ts` em minúsculas dentro de `test/`. (Origem: [vitest.config.ts](../vitest.config.ts))
+- Arquivos de teste usam sufixo `.test.ts` em minúsculas dentro de `tests/`. (Origem: [vitest.config.ts](../vitest.config.ts))
 
 ## Estrutura de Código
 

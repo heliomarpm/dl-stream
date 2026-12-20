@@ -178,7 +178,7 @@ classDiagram
 - **Backoff exponencial:** `delay = Math.min(baseDelayMs * 2 ** (attempt - 1), maxDelayMs)` antes de re-executar o item; se `abort` ocorrer durante o atraso, o retry é cancelado imediatamente.
 - **Erro em um item de grupo:** falha de um arquivo não cancela os demais arquivos do mesmo grupo nem outros grupos; ao encerrar, o grupo recebe `"partial"` se houver mistura de `"completed"` com `"failed"`/`"canceled"`, `"failed"` se nenhum concluiu com sucesso, `"canceled"` se apenas cancelados, ou `"completed"` se todos concluíram.
 - **Pause/Cancel de grupo vazio:** altera status do grupo imediatamente sem erro.
-- **Semântica de `complete`:** o evento global `complete` dispara apenas quando não há arquivos nem grupos em `"queued"` ou `"downloading"`. Ao encerrar, a fila raiz recebe `"partial"` quando ao menos um arquivo concluiu e outro falhou ou foi cancelado, `"failed"` quando nenhum concluiu e há falhas, ou `"completed"` quando todos concluíram. Chamadas globais de `pause()` ou `start()`/`resume()` após estado terminal (`"completed"`, `"partial"`, `"failed"`, `"canceled"`) sem novo trabalho pendente são *no-ops*.
+- **Semântica de `complete`:** o evento global `complete` dispara apenas quando não há arquivos nem grupos em `"queued"` ou `"downloading"`. Ao encerrar, a fila raiz recebe `"partial"` quando ao menos um arquivo concluiu e outro falhou ou foi cancelado, `"failed"` quando nenhum concluiu e há falhas, ou `"completed"` quando todos concluíram. Chamadas globais de `pause()` ou `start()`/`resume()` após estado terminal (`"completed"`, `"partial"`, `"failed"`, `"canceled"`) sem novo trabalho pendente são _no-ops_.
 - **Sanitização de `Content-Disposition`:** valores como `../../etc/passwd` são reduzidos a `passwd` via `path.basename`.
 
 ## 7. Critérios de aceite
@@ -252,24 +252,24 @@ classDiagram
 
 ## 11. Rastreabilidade
 
-| Requisito | Critério | Teste | Tarefa |
-| :--- | :--- | :--- | :--- |
-| RF-01 | CA-01 | `test/dm.test.ts` (CA-01) | T-05, T-06 |
-| RF-02 | CA-02 | `test/dm.test.ts` (CA-02) | T-05 |
-| RF-03 | CA-01, CA-02 | `test/dm.test.ts` (CA-01, CA-02) | T-05 |
-| RF-04 | CA-03, CA-04 | `test/queue.test.ts`, `test/dm.test.ts` (CA-03, CA-04) | T-02, T-05 |
-| RF-05 | CA-05, CA-06 | `test/dm.test.ts` (CA-05, CA-06) | T-05 |
-| RF-06 | CA-05 | `test/queue.test.ts`, `test/dm.test.ts` (CA-05) | T-02, T-05 |
-| RF-07 | CA-06 | `test/queue.test.ts`, `test/dm.test.ts` (CA-06) | T-02, T-05 |
-| RF-08 | CA-07 | `test/dm.test.ts` (CA-07) | T-05 |
-| RF-09 | CA-08 | `test/controller.test.ts` (CA-08) | T-04 |
-| RF-10 | CA-09 | `test/utils.test.ts`, `test/controller.test.ts` (CA-09) | T-03, T-04 |
-| RF-11 | CA-10 | `test/utils.test.ts`, `test/controller.test.ts` (CA-10) | T-03, T-04 |
-| RF-12 | CA-01 | `test/dm.test.ts` (CA-01) | T-05 |
-| RNF-01 | CA-11 | `test/dm.test.ts` (CA-11) | T-01 |
-| RNF-02 | CA-11 | `test/dm.test.ts` (CA-11) | T-01, T-04 |
-| RNF-03 | CA-05 | `test/dm.test.ts` (CA-05) | T-05 |
-| RNF-04 | CA-09 | `test/utils.test.ts`, `test/controller.test.ts` (CA-09) | T-03 |
+| Requisito | Critério     | Teste                                                     | Tarefa     |
+| :-------- | :----------- | :-------------------------------------------------------- | :--------- |
+| RF-01     | CA-01        | `tests/dm.test.ts` (CA-01)                                | T-05, T-06 |
+| RF-02     | CA-02        | `tests/dm.test.ts` (CA-02)                                | T-05       |
+| RF-03     | CA-01, CA-02 | `tests/dm.test.ts` (CA-01, CA-02)                         | T-05       |
+| RF-04     | CA-03, CA-04 | `tests/queue.test.ts`, `tests/dm.test.ts` (CA-03, CA-04)  | T-02, T-05 |
+| RF-05     | CA-05, CA-06 | `tests/dm.test.ts` (CA-05, CA-06)                         | T-05       |
+| RF-06     | CA-05        | `tests/queue.test.ts`, `tests/dm.test.ts` (CA-05)         | T-02, T-05 |
+| RF-07     | CA-06        | `tests/queue.test.ts`, `tests/dm.test.ts` (CA-06)         | T-02, T-05 |
+| RF-08     | CA-07        | `tests/dm.test.ts` (CA-07)                                | T-05       |
+| RF-09     | CA-08        | `tests/controller.test.ts` (CA-08)                        | T-04       |
+| RF-10     | CA-09        | `tests/utils.test.ts`, `tests/controller.test.ts` (CA-09) | T-03, T-04 |
+| RF-11     | CA-10        | `tests/utils.test.ts`, `tests/controller.test.ts` (CA-10) | T-03, T-04 |
+| RF-12     | CA-01        | `tests/dm.test.ts` (CA-01)                                | T-05       |
+| RNF-01    | CA-11        | `tests/dm.test.ts` (CA-11)                                | T-01       |
+| RNF-02    | CA-11        | `tests/dm.test.ts` (CA-11)                                | T-01, T-04 |
+| RNF-03    | CA-05        | `tests/dm.test.ts` (CA-05)                                | T-05       |
+| RNF-04    | CA-09        | `tests/utils.test.ts`, `tests/controller.test.ts` (CA-09) | T-03       |
 
 ## 12. Glossário
 
@@ -279,10 +279,10 @@ classDiagram
 
 ## 13. Histórico de alterações
 
-| Versão | Data | Tipo | Resumo |
-| :--- | :--- | :--- | :--- |
-| 0.1.0 | 2026-12-19 | criação | Primeira versão da especificação (rascunho) |
-| 0.1.0 | 2026-12-19 | aprovação | Especificação aprovada pelo usuário |
-| 0.1.0 | 2026-12-19 | implementação | Implementada (T-014..T-019); 44/44 testes, typecheck, build e Biome verdes |
-| 0.2.0 | 2026-12-19 | material | Adicionado DownloadStatus.PARTIAL ("partial") para conclusão parcial de grupos e fila raiz |
-| 0.3.0 | 2026-12-19 | material | Adicionado summary (QueueSummary) em QueueSnapshot (T-030) |
+| Versão | Data       | Tipo          | Resumo                                                                                     |
+| :----- | :--------- | :------------ | :----------------------------------------------------------------------------------------- |
+| 0.1.0  | 2026-12-19 | criação       | Primeira versão da especificação (rascunho)                                                |
+| 0.1.0  | 2026-12-19 | aprovação     | Especificação aprovada pelo usuário                                                        |
+| 0.1.0  | 2026-12-19 | implementação | Implementada (T-014..T-019); 44/44 testes, typecheck, build e Biome verdes                 |
+| 0.2.0  | 2026-12-19 | material      | Adicionado DownloadStatus.PARTIAL ("partial") para conclusão parcial de grupos e fila raiz |
+| 0.3.0  | 2026-12-19 | material      | Adicionado summary (QueueSummary) em QueueSnapshot (T-030)                                 |
