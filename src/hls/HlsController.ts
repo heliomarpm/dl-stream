@@ -7,40 +7,16 @@ import { pipeline } from "node:stream/promises";
 import type { DownloadFileResult } from "../core/Controller";
 import { DownloadError } from "../core/errors";
 import type { DownloadFileInput, DownloadProgress, DownloadRequestOptions, RetryEvent, RetryOptions, WarningEvent } from "../core/interfaces";
+import type { ConflictPolicy } from "../core/types";
 import { FileHelper, SpeedFormatter, verifyFileChecksum } from "../core/utils";
+import { abortableDelay, cancelBodySafely, createHttpError, resolveRetryOptions, toHeaderRecord } from "../core/utils/HttpUtils";
 import { TaskQueue } from "../core/utils/TaskQueue";
 import { FfmpegRemuxer } from "./FfmpegRemuxer";
 import { HlsDecryptor } from "./HlsDecryptor";
 import { HlsParser } from "./HlsParser";
-import type { HlsByteRange, HlsMediaPlaylist, HlsPersistedMetadata, HlsSegment } from "./types";
+import type { HlsByteRange, HlsMediaPlaylist, HlsOptions, HlsPersistedMetadata, HlsSegment } from "./types";
 
 const DEFAULT_SEGMENT_CONCURRENCY = 4;
-const DEFAULT_RETRY_OPTIONS: Required<RetryOptions> = {
-	maxAttempts: 3,
-	baseDelayMs: 500,
-	maxDelayMs: 15000,
-	retryableStatusCodes: [408, 429, 500, 502, 503, 504],
-};
-
-function abortableDelay(ms: number, signal?: AbortSignal): Promise<void> {
-	if (ms <= 0) {
-		return Promise.resolve();
-	}
-	if (signal?.aborted) {
-		return Promise.reject(signal.reason instanceof Error ? signal.reason : new DOMException("Aborted", "AbortError"));
-	}
-	return new Promise<void>((resolve, reject) => {
-		const onAbort = () => {
-			clearTimeout(timer);
-			reject(signal?.reason instanceof Error ? signal.reason : new DOMException("Aborted", "AbortError"));
-		};
-		const timer = setTimeout(() => {
-			signal?.removeEventListener("abort", onAbort);
-			resolve();
-		}, ms);
-		signal?.addEventListener("abort", onAbort, { once: true });
-	});
-}
 
 export type HlsControllerInput = DownloadFileInput & {
 	groupId?: string;
@@ -50,6 +26,31 @@ export type HlsControllerInput = DownloadFileInput & {
 		finalUrl: string;
 	};
 };
+
+interface ResolvedPlaylists {
+	videoPlaylistUrl: string;
+	audioPlaylistUrl?: string;
+	videoPlaylist: HlsMediaPlaylist;
+	audioPlaylist?: HlsMediaPlaylist;
+}
+
+interface AssembleParams {
+	item: HlsControllerInput;
+	directory: string;
+	tempDir: string;
+	baseNameFromUrl: string;
+	stem: string;
+	hasExistingExt: boolean;
+	conflictPolicy: ConflictPolicy;
+	remuxMode: NonNullable<HlsOptions["remux"]>;
+	ffmpegPath: string;
+	demuxedWithoutFfmpeg: NonNullable<HlsOptions["demuxedWithoutFfmpeg"]>;
+	videoPlaylist: HlsMediaPlaylist;
+	audioPlaylist?: HlsMediaPlaylist;
+	videoSegPaths: string[];
+	audioSegPaths: string[];
+	signal?: AbortSignal;
+}
 
 async function fileHasContent(targetPath: string): Promise<boolean> {
 	try {
@@ -87,21 +88,7 @@ async function concatenateFiles(inputs: string[], outputPath: string): Promise<n
 }
 
 function buildFetchHeaders(options: DownloadRequestOptions | undefined, byteRange?: HlsByteRange): Record<string, string> {
-	const headers: Record<string, string> = {};
-	const source = options?.headers;
-	if (source instanceof Headers) {
-		source.forEach((value, key) => {
-			headers[key] = value;
-		});
-	} else if (Array.isArray(source)) {
-		for (const [key, value] of source) {
-			headers[key] = String(value);
-		}
-	} else if (source) {
-		for (const [key, value] of Object.entries(source)) {
-			headers[key] = String(value);
-		}
-	}
+	const headers = toHeaderRecord(options?.headers);
 	if (byteRange) {
 		headers.Range = `bytes=${byteRange.offset}-${byteRange.offset + byteRange.length - 1}`;
 	}
@@ -132,20 +119,9 @@ export class HlsController {
 		const { timeout: _t, signal: _s, headers: _h, ...fetchInit } = options ?? {};
 		const response = await fetch(url, { ...fetchInit, headers: buildFetchHeaders(options), signal });
 		if (!response.ok) {
-			throw new DownloadError(`HTTP_${response.status}` as `HTTP_${number}`, `HTTP_${response.status}: ${response.statusText || "Request failed"}`, {
-				statusCode: response.status,
-			});
+			throw createHttpError(response);
 		}
 		return { text: await response.text(), finalUrl: response.url || url };
-	}
-
-	private resolveRetryOptions(retry?: RetryOptions): Required<RetryOptions> {
-		return {
-			maxAttempts: Math.max(1, retry?.maxAttempts ?? DEFAULT_RETRY_OPTIONS.maxAttempts),
-			baseDelayMs: Math.max(0, retry?.baseDelayMs ?? DEFAULT_RETRY_OPTIONS.baseDelayMs),
-			maxDelayMs: Math.max(0, retry?.maxDelayMs ?? DEFAULT_RETRY_OPTIONS.maxDelayMs),
-			retryableStatusCodes: retry?.retryableStatusCodes ?? DEFAULT_RETRY_OPTIONS.retryableStatusCodes,
-		};
 	}
 
 	private async downloadSegmentBuffer(
@@ -162,14 +138,8 @@ export class HlsController {
 			try {
 				const response = await fetch(url, { ...fetchInit, headers: buildFetchHeaders(options, byteRange), signal });
 				if (!response.ok) {
-					const httpError = new DownloadError(
-						`HTTP_${response.status}` as `HTTP_${number}`,
-						`HTTP_${response.status}: ${response.statusText || "Segment download failed"}`,
-						{
-							statusCode: response.status,
-						}
-					);
-					await response.body?.cancel().catch(() => {});
+					const httpError = createHttpError(response, "Segment download failed");
+					await cancelBodySafely(response.body);
 					throw httpError;
 				}
 				return Buffer.from(await response.arrayBuffer());
@@ -195,6 +165,52 @@ export class HlsController {
 		throw new Error("Segment download failed after maximum retry attempts");
 	}
 
+	private async resolveTrackPlaylists(item: HlsControllerInput, hlsOptions: HlsOptions, signal?: AbortSignal): Promise<ResolvedPlaylists> {
+		let videoPlaylistUrl: string;
+		let audioPlaylistUrl: string | undefined;
+
+		if (item.persistedHls?.variantUrl) {
+			videoPlaylistUrl = item.persistedHls.variantUrl;
+			audioPlaylistUrl = item.persistedHls.audioUrl;
+		} else {
+			const rootFetch = item.prefetchedPlaylist
+				? { text: item.prefetchedPlaylist.content, finalUrl: item.prefetchedPlaylist.finalUrl }
+				: await this.fetchText(item.url, item.options, signal);
+
+			const firstLine = rootFetch.text
+				.replace(/^\uFEFF/, "")
+				.split(/\r?\n/)
+				.find((l) => l.trim().length > 0)
+				?.trim();
+			if (!firstLine?.startsWith("#EXTM3U")) {
+				throw new DownloadError("HLS_INVALID_PLAYLIST", "Playlist does not start with #EXTM3U");
+			}
+
+			if (rootFetch.text.includes("#EXT-X-STREAM-INF:")) {
+				const master = HlsParser.parseMasterPlaylist(rootFetch.text, rootFetch.finalUrl);
+				const chosenVariant = HlsParser.selectVariant(master.variants, hlsOptions.quality ?? "highest");
+				videoPlaylistUrl = chosenVariant.url;
+				if (chosenVariant.audioGroupId) {
+					const audioTrack = HlsParser.selectAudioTrack(master.audioTracks, chosenVariant.audioGroupId, hlsOptions.audioLanguage);
+					audioPlaylistUrl = audioTrack?.url;
+				}
+			} else {
+				videoPlaylistUrl = rootFetch.finalUrl;
+			}
+		}
+
+		const videoMediaFetch = await this.fetchText(videoPlaylistUrl, item.options, signal);
+		const videoPlaylist = HlsParser.parseMediaPlaylist(videoMediaFetch.text, videoMediaFetch.finalUrl);
+
+		let audioPlaylist: HlsMediaPlaylist | undefined;
+		if (audioPlaylistUrl) {
+			const audioMediaFetch = await this.fetchText(audioPlaylistUrl, item.options, signal);
+			audioPlaylist = HlsParser.parseMediaPlaylist(audioMediaFetch.text, audioMediaFetch.finalUrl);
+		}
+
+		return { videoPlaylistUrl, audioPlaylistUrl, videoPlaylist, audioPlaylist };
+	}
+
 	private async downloadTrackSegments(
 		playlist: HlsMediaPlaylist,
 		tempDir: string,
@@ -210,7 +226,6 @@ export class HlsController {
 		const filePaths: string[] = [];
 		const pending: HlsSegment[] = [];
 
-		// Optional fMP4 init segment (#EXT-X-MAP)
 		if (playlist.map) {
 			const initPath = path.join(tempDir, `${prefix}_init.mp4`);
 			if (!(await fileHasContent(initPath))) {
@@ -294,6 +309,62 @@ export class HlsController {
 		return filePaths;
 	}
 
+	private async assembleOutput(params: AssembleParams): Promise<{ finalFileName: string; finalFullPath: string; finalBytes: number }> {
+		const isDemuxed = Boolean(params.audioPlaylist);
+		const videoConcatPath = path.join(params.tempDir, params.videoPlaylist.map ? "video_joined.mp4" : "video_joined.ts");
+		await concatenateFiles(params.videoSegPaths, videoConcatPath);
+
+		let audioConcatPath: string | undefined;
+		if (params.audioPlaylist && params.audioSegPaths.length > 0) {
+			audioConcatPath = path.join(params.tempDir, params.audioPlaylist.map ? "audio_joined.mp4" : "audio_joined.ts");
+			await concatenateFiles(params.audioSegPaths, audioConcatPath);
+		}
+
+		const shouldCheckFfmpeg = params.remuxMode !== "never" && (params.remuxMode === "always" || isDemuxed);
+		const ffmpegAvailable = shouldCheckFfmpeg ? await FfmpegRemuxer.isFfmpegAvailable(params.ffmpegPath) : false;
+
+		if (params.remuxMode === "always" && !ffmpegAvailable) {
+			throw new DownloadError("FFMPEG_NOT_FOUND", `ffmpeg binary not found: ${params.ffmpegPath}`);
+		}
+
+		if (isDemuxed && audioConcatPath && !ffmpegAvailable) {
+			if (params.demuxedWithoutFfmpeg === "fail") {
+				throw new DownloadError("FFMPEG_REQUIRED_FOR_DEMUXED", "Demuxed HLS stream (separate video and audio) requires ffmpeg");
+			}
+			const videoExt = params.videoPlaylist.map ? ".mp4" : ".ts";
+			const audioExt = params.audioPlaylist?.map ? ".mp4" : ".aac";
+			const videoTarget = await FileHelper.resolveConflictPath(params.directory, `${params.stem}.video${videoExt}`, params.conflictPolicy);
+			const audioTarget = await FileHelper.resolveConflictPath(params.directory, `${params.stem}.audio${audioExt}`, params.conflictPolicy);
+			await pipeline(createReadStream(videoConcatPath), createWriteStream(videoTarget.fullPath));
+			await pipeline(createReadStream(audioConcatPath), createWriteStream(audioTarget.fullPath));
+			const vStat = await fsPromises.stat(videoTarget.fullPath);
+			const aStat = await fsPromises.stat(audioTarget.fullPath);
+			this.emitWarning({
+				code: "FFMPEG_UNAVAILABLE_SEPARATE_OUTPUT",
+				message: `Saved separate video (${videoTarget.fileName}) and audio (${audioTarget.fileName}) files`,
+				fileId: params.item.id,
+				groupId: params.item.groupId,
+			});
+			return { finalFileName: videoTarget.fileName, finalFullPath: videoTarget.fullPath, finalBytes: vStat.size + aStat.size };
+		}
+
+		if (ffmpegAvailable && (params.remuxMode === "always" || isDemuxed)) {
+			const targetName = params.hasExistingExt ? params.baseNameFromUrl : `${params.stem}.mp4`;
+			const target = await FileHelper.resolveConflictPath(params.directory, targetName, params.conflictPolicy);
+			const inputs = audioConcatPath ? [videoConcatPath, audioConcatPath] : [videoConcatPath];
+			await FfmpegRemuxer.remux(inputs, target.fullPath, params.ffmpegPath, params.signal);
+			const stat = await fsPromises.stat(target.fullPath);
+			return { finalFileName: target.fileName, finalFullPath: target.fullPath, finalBytes: stat.size };
+		}
+
+		const ext = params.videoPlaylist.map ? ".mp4" : ".ts";
+		const targetName = params.hasExistingExt ? params.baseNameFromUrl : `${params.stem}${ext}`;
+		const target = await FileHelper.resolveConflictPath(params.directory, targetName, params.conflictPolicy);
+		await fsPromises.rename(videoConcatPath, target.fullPath);
+		const stat = await fsPromises.stat(target.fullPath);
+		return { finalFileName: target.fileName, finalFullPath: target.fullPath, finalBytes: stat.size };
+	}
+
 	async downloadHls(item: HlsControllerInput): Promise<DownloadFileResult> {
 		const hlsOptions = item.hls ?? {};
 		const signal = item.options?.signal ?? undefined;
@@ -302,52 +373,12 @@ export class HlsController {
 		const remuxMode = hlsOptions.remux ?? "auto";
 		const ffmpegPath = hlsOptions.ffmpegPath ?? "ffmpeg";
 		const demuxedWithoutFfmpeg = hlsOptions.demuxedWithoutFfmpeg ?? "fail";
-		const retry = this.resolveRetryOptions(item.retry);
+		const retry = resolveRetryOptions(item.retry);
 		const conflictPolicy = item.conflictPolicy ?? "overwrite";
 
 		await FileHelper.ensureDir(directory);
 
-		let videoPlaylistUrl: string;
-		let audioPlaylistUrl: string | undefined;
-
-		if (item.persistedHls?.variantUrl) {
-			videoPlaylistUrl = item.persistedHls.variantUrl;
-			audioPlaylistUrl = item.persistedHls.audioUrl;
-		} else {
-			const rootFetch = item.prefetchedPlaylist
-				? { text: item.prefetchedPlaylist.content, finalUrl: item.prefetchedPlaylist.finalUrl }
-				: await this.fetchText(item.url, item.options, signal);
-			const firstLine = rootFetch.text
-				.replace(/^\uFEFF/, "")
-				.split(/\r?\n/)
-				.find((l) => l.trim().length > 0)
-				?.trim();
-			if (!firstLine?.startsWith("#EXTM3U")) {
-				throw new DownloadError("HLS_INVALID_PLAYLIST", "Playlist does not start with #EXTM3U");
-			}
-
-			if (rootFetch.text.includes("#EXT-X-STREAM-INF:")) {
-				const master = HlsParser.parseMasterPlaylist(rootFetch.text, rootFetch.finalUrl);
-				const chosenVariant = HlsParser.selectVariant(master.variants, hlsOptions.quality ?? "highest");
-				videoPlaylistUrl = chosenVariant.url;
-				if (chosenVariant.audioGroupId) {
-					const audioTrack = HlsParser.selectAudioTrack(master.audioTracks, chosenVariant.audioGroupId, hlsOptions.audioLanguage);
-					audioPlaylistUrl = audioTrack?.url;
-				}
-			} else {
-				videoPlaylistUrl = rootFetch.finalUrl;
-			}
-		}
-
-		const videoMediaFetch = await this.fetchText(videoPlaylistUrl, item.options, signal);
-		const videoPlaylist = HlsParser.parseMediaPlaylist(videoMediaFetch.text, videoMediaFetch.finalUrl);
-
-		let audioPlaylist: HlsMediaPlaylist | undefined;
-		if (audioPlaylistUrl) {
-			const audioMediaFetch = await this.fetchText(audioPlaylistUrl, item.options, signal);
-			audioPlaylist = HlsParser.parseMediaPlaylist(audioMediaFetch.text, audioMediaFetch.finalUrl);
-		}
-
+		const { videoPlaylistUrl, audioPlaylistUrl, videoPlaylist, audioPlaylist } = await this.resolveTrackPlaylists(item, hlsOptions, signal);
 		const isDemuxed = Boolean(audioPlaylist);
 		const tempDir = item.persistedHls?.tempDir ?? path.join(directory, `.hls-${item.id ?? randomUUID()}`);
 		await FileHelper.ensureDir(tempDir);
@@ -358,7 +389,6 @@ export class HlsController {
 		const totalVideoSegments = videoPlaylist.segments.length;
 		const totalAudioSegments = audioPlaylist?.segments.length ?? 0;
 		const totalSegments = totalVideoSegments + totalAudioSegments;
-
 		const keyUri = videoPlaylist.segments.find((s) => s.key?.uri)?.key?.uri;
 
 		const emitMeta = () => {
@@ -374,8 +404,6 @@ export class HlsController {
 				hasMap: Boolean(videoPlaylist.map),
 			});
 		};
-
-		// Emit initial metadata (never contains raw key bytes)
 		emitMeta();
 
 		const startTime = Date.now();
@@ -402,6 +430,12 @@ export class HlsController {
 		};
 
 		const eventMeta = { fileId: item.id, groupId: item.groupId };
+		const onSegmentDone = (_idx: number, bytes: number) => {
+			totalDownloadedBytes += bytes;
+			emitMeta();
+			reportProgress();
+		};
+
 		const videoSegPaths = await this.downloadTrackSegments(
 			videoPlaylist,
 			tempDir,
@@ -412,82 +446,29 @@ export class HlsController {
 			signal,
 			retry,
 			eventMeta,
-			(_idx, bytes) => {
-				totalDownloadedBytes += bytes;
-				emitMeta();
-				reportProgress();
-			}
+			onSegmentDone
 		);
-
 		const audioSegPaths = audioPlaylist
-			? await this.downloadTrackSegments(audioPlaylist, tempDir, "audio", completedAudioSet, segmentConcurrency, item.options, signal, retry, eventMeta, (_idx, bytes) => {
-					totalDownloadedBytes += bytes;
-					emitMeta();
-					reportProgress();
-				})
+			? await this.downloadTrackSegments(audioPlaylist, tempDir, "audio", completedAudioSet, segmentConcurrency, item.options, signal, retry, eventMeta, onSegmentDone)
 			: [];
 
-		// Decide assembly strategy
-		const videoConcatPath = path.join(tempDir, videoPlaylist.map ? "video_joined.mp4" : "video_joined.ts");
-		await concatenateFiles(videoSegPaths, videoConcatPath);
-
-		let audioConcatPath: string | undefined;
-		if (audioPlaylist && audioSegPaths.length > 0) {
-			audioConcatPath = path.join(tempDir, audioPlaylist.map ? "audio_joined.mp4" : "audio_joined.ts");
-			await concatenateFiles(audioSegPaths, audioConcatPath);
-		}
-
-		const shouldCheckFfmpeg = remuxMode !== "never" && (remuxMode === "always" || isDemuxed);
-		const ffmpegAvailable = shouldCheckFfmpeg ? await FfmpegRemuxer.isFfmpegAvailable(ffmpegPath) : false;
-
-		if (remuxMode === "always" && !ffmpegAvailable) {
-			throw new DownloadError("FFMPEG_NOT_FOUND", `ffmpeg binary not found: ${ffmpegPath}`);
-		}
-
-		let finalFileName: string;
-		let finalFullPath: string;
-		let finalBytes = 0;
-
-		if (isDemuxed && audioConcatPath && !ffmpegAvailable) {
-			if (demuxedWithoutFfmpeg === "fail") {
-				throw new DownloadError("FFMPEG_REQUIRED_FOR_DEMUXED", "Demuxed HLS stream (separate video and audio) requires ffmpeg");
-			}
-			const videoExt = videoPlaylist.map ? ".mp4" : ".ts";
-			const audioExt = audioPlaylist?.map ? ".mp4" : ".aac";
-			const videoTarget = await FileHelper.resolveConflictPath(directory, `${stem}.video${videoExt}`, conflictPolicy);
-			const audioTarget = await FileHelper.resolveConflictPath(directory, `${stem}.audio${audioExt}`, conflictPolicy);
-			await pipeline(createReadStream(videoConcatPath), createWriteStream(videoTarget.fullPath));
-			await pipeline(createReadStream(audioConcatPath), createWriteStream(audioTarget.fullPath));
-			const vStat = await fsPromises.stat(videoTarget.fullPath);
-			const aStat = await fsPromises.stat(audioTarget.fullPath);
-			finalFileName = videoTarget.fileName;
-			finalFullPath = videoTarget.fullPath;
-			finalBytes = vStat.size + aStat.size;
-			this.emitWarning({
-				code: "FFMPEG_UNAVAILABLE_SEPARATE_OUTPUT",
-				message: `Saved separate video (${videoTarget.fileName}) and audio (${audioTarget.fileName}) files`,
-				fileId: item.id,
-				groupId: item.groupId,
-			});
-		} else if (ffmpegAvailable && (remuxMode === "always" || isDemuxed)) {
-			const targetName = hasExistingExt ? baseNameFromUrl : `${stem}.mp4`;
-			const target = await FileHelper.resolveConflictPath(directory, targetName, conflictPolicy);
-			const inputs = audioConcatPath ? [videoConcatPath, audioConcatPath] : [videoConcatPath];
-			await FfmpegRemuxer.remux(inputs, target.fullPath, ffmpegPath, signal);
-			const stat = await fsPromises.stat(target.fullPath);
-			finalFileName = target.fileName;
-			finalFullPath = target.fullPath;
-			finalBytes = stat.size;
-		} else {
-			const ext = videoPlaylist.map ? ".mp4" : ".ts";
-			const targetName = hasExistingExt ? baseNameFromUrl : `${stem}${ext}`;
-			const target = await FileHelper.resolveConflictPath(directory, targetName, conflictPolicy);
-			await fsPromises.rename(videoConcatPath, target.fullPath);
-			const stat = await fsPromises.stat(target.fullPath);
-			finalFileName = target.fileName;
-			finalFullPath = target.fullPath;
-			finalBytes = stat.size;
-		}
+		const { finalFileName, finalFullPath, finalBytes } = await this.assembleOutput({
+			item,
+			directory,
+			tempDir,
+			baseNameFromUrl,
+			stem,
+			hasExistingExt,
+			conflictPolicy,
+			remuxMode,
+			ffmpegPath,
+			demuxedWithoutFfmpeg,
+			videoPlaylist,
+			audioPlaylist,
+			videoSegPaths,
+			audioSegPaths,
+			signal,
+		});
 
 		if (item.checksum) {
 			try {
@@ -499,7 +480,6 @@ export class HlsController {
 			}
 		}
 
-		// Clean up temp directory only after final output succeeds (RNF-02)
 		await fsPromises.rm(tempDir, { recursive: true, force: true }).catch(() => {});
 
 		return {

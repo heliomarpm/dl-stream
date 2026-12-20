@@ -1,5 +1,6 @@
 import type { DownloadRequestOptions } from "../interfaces";
 import type { ConflictPolicy, DownloadStatus } from "../types";
+import { toHeaderRecord } from "../utils/HttpUtils";
 
 export type ResumeUnsupportedPolicy = "restart" | "fail";
 
@@ -66,30 +67,14 @@ function headersToRecord(headers: RequestInit["headers"] | undefined, persistHea
 	if (!headers) {
 		return undefined;
 	}
+	const raw = toHeaderRecord(headers);
 	const record: Record<string, string> = {};
-	const entries: Array<[string, string]> = [];
-
-	if (headers instanceof Headers) {
-		headers.forEach((value, key) => {
-			entries.push([key, value]);
-		});
-	} else if (Array.isArray(headers)) {
-		for (const [key, value] of headers) {
-			entries.push([key, String(value)]);
-		}
-	} else {
-		for (const [key, value] of Object.entries(headers)) {
-			entries.push([key, String(value)]);
-		}
-	}
-
-	for (const [key, value] of entries) {
+	for (const [key, value] of Object.entries(raw)) {
 		if (!persistHeaders && SENSITIVE_HEADERS.has(key.toLowerCase())) {
 			continue;
 		}
 		record[key] = value;
 	}
-
 	return Object.keys(record).length > 0 ? record : undefined;
 }
 

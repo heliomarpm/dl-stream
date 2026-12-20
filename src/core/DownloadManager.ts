@@ -4,24 +4,23 @@ import { promises as fsPromises } from "node:fs";
 
 import { HlsController, type HlsOptions, type HlsPersistedMetadata, isHlsUrl } from "../hls";
 import { Controller } from "./Controller";
+import { computeAggregateProgress, computeQueueSummary, isTerminalStatus, resolveAggregateStatus, validateConcurrency } from "./DownloadMetrics";
 import { DownloadError } from "./errors";
 import type {
-	AggregateProgress,
 	ChecksumOptions,
 	DownloadFileInput,
 	DownloadGroupInput,
 	DownloadManagerOptions,
 	DownloadProgress,
 	ErrorEvent,
-	FileSnapshot,
 	QueueSnapshot,
-	QueueSummary,
 	RetryEvent,
 	RetryOptions,
 	StatusChangeEvent,
 	WarningEvent,
 } from "./interfaces";
 import { type PersistedQueueState, type PersistenceOptions, type RestoreResult, sanitizePersistedOptions } from "./persistence";
+import { PersistenceCoordinator } from "./persistence/PersistenceCoordinator";
 import { type ConflictPolicy, DownloadStatus } from "./types";
 import { ConsoleLog, TokenBucket } from "./utils";
 import { TaskQueue } from "./utils/TaskQueue";
@@ -67,61 +66,6 @@ interface ActiveAbort {
 	reason?: "paused" | "canceled";
 }
 
-function isTerminalStatus(status: DownloadStatus): boolean {
-	return status === DownloadStatus.COMPLETED || status === DownloadStatus.PARTIAL || status === DownloadStatus.FAILED || status === DownloadStatus.CANCELED;
-}
-
-function resolveAggregateStatus(files: InternalFileEntry[]): DownloadStatus {
-	const hasPaused = files.some((f) => f.status === DownloadStatus.PAUSED);
-	if (hasPaused) {
-		return DownloadStatus.PAUSED;
-	}
-	const hasCompleted = files.some((f) => f.status === DownloadStatus.COMPLETED);
-	const hasFailed = files.some((f) => f.status === DownloadStatus.FAILED);
-	const hasCanceled = files.some((f) => f.status === DownloadStatus.CANCELED);
-
-	if (hasCompleted && (hasFailed || hasCanceled)) {
-		return DownloadStatus.PARTIAL;
-	}
-	if (hasFailed) {
-		return DownloadStatus.FAILED;
-	}
-	if (hasCanceled) {
-		return DownloadStatus.CANCELED;
-	}
-	return DownloadStatus.COMPLETED;
-}
-
-function validateConcurrency(concurrency: number): number {
-	if (!Number.isInteger(concurrency) || concurrency < 1) {
-		throw new DownloadError("INVALID_CONCURRENCY", `Invalid concurrency: ${concurrency}`);
-	}
-	return concurrency;
-}
-
-function computeAggregateProgress(files: FileSnapshot[]): AggregateProgress {
-	let downloadedBytes = 0;
-	let totalBytes = 0;
-	let completedCount = 0;
-
-	for (const file of files) {
-		downloadedBytes += file.downloadedBytes;
-		totalBytes += file.totalBytes;
-		if (file.status === DownloadStatus.COMPLETED) {
-			completedCount++;
-		}
-	}
-
-	let percentage = 0;
-	if (totalBytes > 0) {
-		percentage = Math.min((downloadedBytes / totalBytes) * 100, 100);
-	} else if (files.length > 0) {
-		percentage = (completedCount / files.length) * 100;
-	}
-
-	return { downloadedBytes, totalBytes, percentage };
-}
-
 class DownloadManager {
 	private events: EventEmitter;
 	private rootQueue: TaskQueue<RootTask>;
@@ -134,13 +78,10 @@ class DownloadManager {
 	private readonly defaultRetry?: RetryOptions;
 	private readonly defaultConflictPolicy: ConflictPolicy;
 	private readonly persistence?: PersistenceOptions;
+	private readonly persistenceCoordinator: PersistenceCoordinator;
 	private readonly rootThrottleBucket?: TokenBucket;
 	private readonly displayLog: boolean;
 	private readonly consoleLog: ConsoleLog;
-	private flushTimer?: ReturnType<typeof setTimeout>;
-	private dirty = false;
-	private suppressPersist = false;
-	private saveInFlight: Promise<void> = Promise.resolve();
 
 	constructor(options: DownloadManagerOptions = {}) {
 		const concurrency = validateConcurrency(options.concurrency ?? 1);
@@ -153,15 +94,18 @@ class DownloadManager {
 		}
 		this.consoleLog = new ConsoleLog(this.displayLog);
 		this.events = new EventEmitter();
+		this.persistenceCoordinator = new PersistenceCoordinator({
+			persistence: this.persistence,
+			buildState: () => this.buildPersistedState(),
+			onWarning: (event) => {
+				this.events.emit("warning", event);
+			},
+		});
 
 		this.rootQueue = new TaskQueue<RootTask>(this.handleRootTask.bind(this), concurrency);
 		this.rootQueue.pause();
 		this.rootQueue.drain(this.handleRootDrain.bind(this));
 		this.rootQueue.error(this.handleRootQueueError.bind(this));
-	}
-
-	private isAutoSaveEnabled(): boolean {
-		return Boolean(this.persistence && this.persistence.autoSave !== false && !this.suppressPersist);
 	}
 
 	private buildPersistedState(): PersistedQueueState {
@@ -197,30 +141,11 @@ class DownloadManager {
 	}
 
 	private schedulePersist(): void {
-		if (!this.isAutoSaveEnabled()) {
-			return;
-		}
-		this.dirty = true;
-		if (this.flushTimer) {
-			return;
-		}
-		const intervalMs = this.persistence?.flushIntervalMs ?? 1000;
-		this.flushTimer = setTimeout(() => {
-			this.flushTimer = undefined;
-			void this.flush();
-		}, intervalMs);
+		this.persistenceCoordinator.schedulePersist();
 	}
 
 	private persistImmediately(): void {
-		if (!this.isAutoSaveEnabled()) {
-			return;
-		}
-		this.dirty = true;
-		if (this.flushTimer) {
-			clearTimeout(this.flushTimer);
-			this.flushTimer = undefined;
-		}
-		void this.flush();
+		this.persistenceCoordinator.persistImmediately();
 	}
 
 	private async removeHlsTempDirSafely(metadata?: Record<string, unknown>): Promise<void> {
@@ -1029,36 +954,13 @@ class DownloadManager {
 
 	/** Forces an immediate write of any pending state changes to the configured `StateStore`. */
 	async flush(): Promise<void> {
-		if (!this.persistence) {
-			return;
-		}
-		if (this.flushTimer) {
-			clearTimeout(this.flushTimer);
-			this.flushTimer = undefined;
-		}
-		if (!this.dirty) {
-			await this.saveInFlight;
-			return;
-		}
-		this.dirty = false;
-		const snapshot = this.buildPersistedState();
-		const savePromise = this.persistence.store.save(snapshot).catch((error: unknown) => {
-			this.events.emit("warning", {
-				code: "STATE_STORE_SAVE_FAILED",
-				message: error instanceof Error ? error.message : String(error),
-			});
-		});
-		this.saveInFlight = this.saveInFlight.then(() => savePromise);
-		await this.saveInFlight;
+		await this.persistenceCoordinator.flush();
 	}
 
 	/** Pauses active streams, clears debounce timers, and flushes persisted state. */
 	async close(): Promise<void> {
 		this.pause();
-		if (this.flushTimer) {
-			clearTimeout(this.flushTimer);
-			this.flushTimer = undefined;
-		}
+		this.persistenceCoordinator.clearTimer();
 		await this.flush();
 	}
 
@@ -1067,11 +969,7 @@ class DownloadManager {
 	 * `"downloading"` items to `"paused"` and reconciling `.part` sizes from disk.
 	 */
 	async restore(): Promise<RestoreResult> {
-		if (!this.persistence) {
-			return { restoredFiles: 0, restoredGroups: 0, reconciledFiles: 0 };
-		}
-
-		const state = await this.persistence.store.load();
+		const state = await this.persistenceCoordinator.load();
 		if (!state) {
 			return { restoredFiles: 0, restoredGroups: 0, reconciledFiles: 0 };
 		}
@@ -1080,7 +978,7 @@ class DownloadManager {
 		let restoredGroups = 0;
 		let restoredFiles = 0;
 
-		this.suppressPersist = true;
+		this.persistenceCoordinator.setSuppressed(true);
 		try {
 			this.rootQueue.setConcurrency(validateConcurrency(state.rootConcurrency));
 
@@ -1122,25 +1020,11 @@ class DownloadManager {
 				let lastModified = persistedFile.lastModified;
 
 				if (!isTerminalStatus(fileStatus)) {
-					if (persistedFile.partPath) {
-						try {
-							const stats = await fsPromises.stat(persistedFile.partPath);
-							if (stats.isFile() && stats.size !== downloadedBytes) {
-								downloadedBytes = stats.size;
-								reconciledFiles++;
-							}
-						} catch {
-							if (downloadedBytes > 0) {
-								downloadedBytes = 0;
-								etag = undefined;
-								lastModified = undefined;
-								reconciledFiles++;
-							}
-						}
-					} else if (downloadedBytes > 0) {
-						downloadedBytes = 0;
-						etag = undefined;
-						lastModified = undefined;
+					const reconciled = await PersistenceCoordinator.reconcilePartFileSize(persistedFile.partPath, downloadedBytes, etag, lastModified);
+					downloadedBytes = reconciled.downloadedBytes;
+					etag = reconciled.etag;
+					lastModified = reconciled.lastModified;
+					if (reconciled.reconciled) {
 						reconciledFiles++;
 					}
 				}
@@ -1197,7 +1081,7 @@ class DownloadManager {
 				this.status = resolveAggregateStatus(allFiles);
 			}
 		} finally {
-			this.suppressPersist = false;
+			this.persistenceCoordinator.setSuppressed(false);
 		}
 
 		return { restoredFiles, restoredGroups, reconciledFiles };
@@ -1232,23 +1116,7 @@ class DownloadManager {
 			totalBytes: file.totalBytes,
 		}));
 
-		const summary: QueueSummary = {
-			total: files.length,
-			queued: 0,
-			downloading: 0,
-			paused: 0,
-			completed: 0,
-			failed: 0,
-			canceled: 0,
-		};
-		for (const file of files) {
-			if (file.status === DownloadStatus.QUEUED) summary.queued++;
-			else if (file.status === DownloadStatus.DOWNLOADING) summary.downloading++;
-			else if (file.status === DownloadStatus.PAUSED) summary.paused++;
-			else if (file.status === DownloadStatus.COMPLETED) summary.completed++;
-			else if (file.status === DownloadStatus.FAILED) summary.failed++;
-			else if (file.status === DownloadStatus.CANCELED) summary.canceled++;
-		}
+		const summary = computeQueueSummary(files);
 
 		return {
 			status: this.status,

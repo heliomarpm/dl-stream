@@ -1,24 +1,6 @@
 import { Transform, type TransformCallback } from "node:stream";
 
-function abortableSleep(ms: number, signal?: AbortSignal | null): Promise<void> {
-	if (ms <= 0) {
-		return Promise.resolve();
-	}
-	if (signal?.aborted) {
-		return Promise.reject(signal.reason instanceof Error ? signal.reason : new DOMException("Aborted", "AbortError"));
-	}
-	return new Promise<void>((resolve, reject) => {
-		const onAbort = () => {
-			clearTimeout(timer);
-			reject(signal?.reason instanceof Error ? signal.reason : new DOMException("Aborted", "AbortError"));
-		};
-		const timer = setTimeout(() => {
-			signal?.removeEventListener("abort", onAbort);
-			resolve();
-		}, ms);
-		signal?.addEventListener("abort", onAbort, { once: true });
-	});
-}
+import { abortableDelay } from "./HttpUtils";
 
 /**
  * Simple token bucket rate limiter in bytes per second.
@@ -67,7 +49,7 @@ export class TokenBucket {
 				if (remaining > 0) {
 					const needed = Math.min(remaining, this.capacity) - this.tokens;
 					const waitMs = Math.max(1, Math.ceil(needed / this.ratePerMs));
-					await abortableSleep(waitMs, signal);
+					await abortableDelay(waitMs, signal);
 				}
 			}
 		});
