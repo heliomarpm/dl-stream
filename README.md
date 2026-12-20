@@ -1,13 +1,14 @@
 <div id="top" align="center" style="text-align:center;">
 <h1>
-  <br>📥Download Stream <a href="https://navto.me/heliomarpm" target="_blank"><img src="https://navto.me/assets/navigatetome-brand.png" width="32"/></a>
+  <img src="./docs/public/logo.svg" alt="Download Stream" width="128" />
+  <br>Download Stream <a href="https://navto.me/heliomarpm" target="_blank"><img src="https://navto.me/assets/navigatetome-brand.png" width="32"/></a>
 
   [![Test][url-test-badge]][url-test]
   [![Coverage][url-coverage-badge]][url-coverage-report]
-  [![DeepScan grade][url-deepscan-badge]][url-deepscan]
+  [![DeepScan][url-deepscan-badge]][url-deepscan]
   [![CodeFactor][url-codefactor-badge]][url-codefactor]
 
-  [![NPM version][url-npm-badge]][url-npm]
+  [![NPM Version][url-npm-badge]][url-npm]
   [![Downloads][url-downloads-badge]][url-downloads]
 
 </h1>
@@ -24,76 +25,97 @@
 
 ## 📚 About
 
-The `DownloadManager` class is responsible for managing download tasks. It uses the `Helpers` class to handle file-related operations and the `async` library for task queuing and concurrency control.
+`@heliomarpm/dl-stream` is a lightweight Node.js library for queuing concurrent HTTP downloads via streams. It relies exclusively on native Node.js APIs (`fetch`, Web Streams, `node:stream/promises`, `AbortSignal`, and `node:fs`) and an internal `TaskQueue`, shipping **zero runtime dependencies** with dual ESM + CJS builds for Node.js `>=22`.
+
+## Installation
+
+```bash
+npm install @heliomarpm/dl-stream
+```
 
 ## Example Usage
 
-```javascript
-const downloadManager = new DownloadManager(3); // Create a new DownloadManager with a concurrency of 3
-downloadManager.enqueueItem({ url: 'https://example.com/file1', directory: './downloads', fileName: 'file1.txt' }); // Enqueue a download task
-downloadManager.enqueueItem({ url: 'https://example.com/file2', directory: './downloads', fileName: 'file2.txt' });
-downloadManager.start(); // Start the download tasks
+```ts
+import DownloadManager from "@heliomarpm/dl-stream";
+
+const downloadManager = new DownloadManager(3); // max 3 concurrent downloads
+
+downloadManager.enqueueItem({
+  url: "https://example.com/file1.zip",
+  directory: "./downloads",
+  fileName: "file1.zip",
+});
+
+downloadManager.enqueueItem({
+  url: "https://example.com/file2.zip",
+  directory: "./downloads",
+  options: {
+    timeout: 10000,
+    headers: { Authorization: "Bearer <token>" },
+  },
+});
+
 downloadManager.onProgress((progress) => {
-  console.log(`Download progress: ${progress.percentage}%`);
+  console.log(`${progress.fileName}: ${progress.percentage.toFixed(1)}% (${progress.speed.value} ${progress.speed.unit})`);
 });
+
+downloadManager.onError((error, item) => {
+  console.error(`Failed to download ${item.fileName}:`, error.message);
+});
+
 downloadManager.onComplete(() => {
-  console.log('All downloads completed');
+  console.log("All downloads completed");
 });
+
+downloadManager.start();
 ```
 
-## Code Analysis
+## API
 
 ### Main functionalities
 
-- Manages download tasks, including starting, pausing, resuming, and canceling tasks.
-- Uses the `Helpers` class to handle file-related operations.
-- Uses the `async` library for task queuing and concurrency control.
-- Emits events for progress and completion of downloads.
-___
+- Manages download tasks in a concurrent queue backed by the internal `TaskQueue`.
+- Streams HTTP responses directly to disk using native `fetch`, `Readable.fromWeb`, and `node:stream/promises` `pipeline`.
+- Supports `start()` (start or resume), `pause()`, and `cancel()` (clears pending tasks and aborts active downloads via `AbortController`).
+- Emits `progress` (percentage and formatted transfer speed), `error`, and `complete` events.
 
-### Methods
+### Methods (`DownloadManager`)
 
-- `constructor(concurrency: number = 1, displayLog: boolean = false)`: Initializes a new instance of the `DownloadManager` class with the specified concurrency and display log settings.
-- `start()`: Starts the download tasks.
-- `pause()`: Pauses the download tasks.
-- `resume()`: Resumes the download tasks.
-- `cancel()`: Cancels the download tasks.
-- `enqueueItem(item: DownloadItem)`: Enqueues a download task.
-- `onProgress(callback: (progress: DownloadProgress) => void)`: Registers a callback function to be called when a progress event is emitted.
-- `onError(callback: (error: Error, task: DownloadItem) => void)`: Registers a callback function to be called when an error event is emitted.
-- `onComplete(callback: () => void)`: Registers a callback function to be called when a complete event is emitted.
-- `queueCount()`: Returns the number of tasks in the task queue.
-- `queueStatus()`: Returns the current status of the download stream.
+- `constructor(concurrency: number = 1, displayLog: boolean = false)`: Initializes a new `DownloadManager` instance with the specified concurrency limit and optional console logging.
+- `start()`: Starts or resumes the download queue.
+- `pause()`: Pauses dispatching new download tasks.
+- `cancel()`: Clears pending tasks and aborts all active downloads.
+- `enqueueItem(item: DownloadItem)`: Adds a download task to the queue.
+- `onProgress(callback: (progress: DownloadProgress) => void)`: Registers a listener for progress updates.
+- `onError(callback: (error: Error, item: DownloadItem) => void)`: Registers a listener for download errors.
+- `onComplete(callback: () => void)`: Registers a listener called when all queued downloads complete.
+- `queueCount()`: Returns the number of pending tasks in the queue.
+- `queueStatus()`: Returns the current `DownloadStatus`.
 
-___
+### Exports
 
-### Fields
-
-- `queue`: An instance of the `async.QueueObject` class from the `async` library, used for task queuing and concurrency control.
-- `status`: The current status of the download tasks.
-- `helper`: An instance of the `Helpers` class, used for file-related operations.
-- `_displayLog`: A boolean flag indicating whether to display log messages.
+- Default: `DownloadManager`
+- Enum: `DownloadStatus`
+- Utilities: `FileHelper`, `SpeedFormatter`, `ConsoleLog`
+- Types: `DownloadItem`, `DownloadProgress`, `DownloadRequestOptions`
 
 ## 📦 Project Scripts
 
-- `npm run check` — runs formatter, linter and import sorting to the requested files
-- `npm run format` — run the formatter on a set of files
-- `npm run lint` — run various checks on a set of files
-- `npm run test` — run unit tests
-- `npm run test:c` — run unit tests with coverage
-- `npm run docs:dev` — run documentation locally
-- `npm run commit` — run conventional commits check
-- `npm run release:test` — dry run semantic release
-- `npm run build` — build library
+- `npm run check` — runs Biome formatter, linter, and import sorting
+- `npm run format` — formats files with Biome
+- `npm run lint` — lints files with Biome
+- `npm run typecheck` — runs TypeScript type checking (`tsc --noEmit`)
+- `npm run test` — runs unit tests with Vitest
+- `npm run test:c` — runs unit tests with coverage (`v8`)
+- `npm run build` — builds dual ESM/CJS output and `.d.*` declarations with `tsdown`
+- `npm run build:dev` — builds in watch mode with sourcemaps
+- `npm run docs` — builds documentation with Rspress
+- `npm run docs:dev` — starts the local Rspress documentation server
+- `npm run docs:preview` — previews the built documentation site
 
 ## 📦 Dependencies
 
-- [![async](https://img.shields.io/github/package-json/dependency-version/heliomarpm/dl-stream/async)](https://caolan.github.io/async/v3/): Async is a utility module which provides straight-forward, powerful functions for working with asynchronous JavaScript.
-- [![axios](https://img.shields.io/github/package-json/dependency-version/heliomarpm/dl-stream/axios)](https://axios-http.com/): Promise based HTTP client for the browser and node.js
-
-✅ Zero runtime dependencies | Lightweight & secure  
-🔄 All devDependencies are pinned to exact versions
-
+✅ Zero runtime dependencies | Lightweight & secure
 
 ## 🤝 Contributions and Support
 
@@ -101,12 +123,12 @@ There are several ways to contribute:
 
 - ⭐ Star the repository
 - 🐞 Report bugs
-- 💡 Suggest features or new stacks
+- 💡 Suggest features or improvements
 - 🧾 Improve the documentation
 - 📢 Share the project
 
 To propose an improvement or contribution, please check the [Contribution Guide](./docs/CONTRIBUTING.md).\
-If you need help or have encountered an issue, please refer to the [Support](./docs/SUPPORT.md) page or open an [Issue](https://github.com/heliomarpm/dl-stream/issues). Please also read the [Code of Conduct](./docs/CODE_OF_CONDUCT.md).
+If you need help or encountered an issue, please open an [Issue](https://github.com/heliomarpm/dl-stream/issues). Please also read the [Code of Conduct](./docs/CODE_OF_CONDUCT.md).
 
 Thanks to everyone who has already contributed:
 
@@ -135,13 +157,11 @@ Feel free to use, customize, and extend these capabilities within your own devel
 
 ----
 [url-github-sponsors-badge]: https://img.shields.io/badge/GitHub%20-Sponsor-1C1E26?style=for-the-badge&labelColor=1C1E26&color=db61a2
-[url-test]: https://github.com/heliomarpm/dl-stream/actions/workflows/0.test.yml
-[url-test-badge]: https://github.com/heliomarpm/dl-stream/actions/workflows/0.test.yml/badge.svg
+[url-test]: https://github.com/heliomarpm/dl-stream/actions/workflows/ci-quality.yml
+[url-test-badge]: https://github.com/heliomarpm/dl-stream/actions/workflows/ci-quality.yml/badge.svg
 [url-coverage-badge]: https://img.shields.io/endpoint?url=https://heliomarpm.github.io/dl-stream/coverage/coverage-badge.json
 [url-coverage-report]: https://heliomarpm.github.io/dl-stream/coverage
-[url-codeql]: https://github.com/heliomarpm/dl-stream/actions/workflows/codeql.yml/badge.svg 
-
-<!-- https://img.shields.io/endpoint?url=https://heliomarpm.github.io/dl-stream/coverage-badge.json&label=coverage&suffix=%25 -->
+[url-codeql]: https://github.com/heliomarpm/dl-stream/actions/workflows/codeql.yml/badge.svg
 
 <!-- other badges -->
 [url-codefactor]: https://www.codefactor.io/repository/github/heliomarpm/dl-stream

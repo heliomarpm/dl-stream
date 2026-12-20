@@ -2,6 +2,18 @@ import path from "node:path";
 import { defineConfig } from "@rspress/core";
 import { pluginTypeDoc } from "@rspress/plugin-typedoc";
 
+const communitySidebar = [
+	{
+		text: "Community",
+		items: [
+			{ text: "Contributing Guide", link: "/CONTRIBUTING" },
+			{ text: "Code of Conduct", link: "/CODE_OF_CONDUCT" },
+			// { text: "Coverage", link: "/COVERAGE" },
+			{ text: "License", link: "/LICENSE" },
+		],
+	},
+];
+
 export default defineConfig({
 	root: path.join(import.meta.dirname, "docs"),
 	outDir: "doc_build",
@@ -13,12 +25,21 @@ export default defineConfig({
 	llms: false,
 	base: "/dl-stream/",
 	route: {
-		exclude: ["CODE_OF_CONDUCT.md", "CONTRIBUTING.md", "LICENSE.md", "README.md"],
+		exclude: ["COVERAGE.md"],
 	},
 	themeConfig: {
 		nav: [
 			{ text: "Guide", link: "/guide/getting-started", activeMatch: "/guide/" },
 			{ text: "API", link: "/api/", activeMatch: "/api/" },
+			{
+				text: "Community",
+				items: [
+					{ text: "Contributing Guide", link: "/CONTRIBUTING" },
+					{ text: "Code of Conduct", link: "/CODE_OF_CONDUCT" },
+					// { text: "Coverage", link: "/COVERAGE" },
+					{ text: "License", link: "/LICENSE" },
+				],
+			},
 			{
 				text: "Links",
 				items: [
@@ -27,6 +48,11 @@ export default defineConfig({
 				],
 			},
 		],
+		sidebar: {
+			"/CONTRIBUTING": communitySidebar,
+			"/CODE_OF_CONDUCT": communitySidebar,
+			"/LICENSE": communitySidebar,
+		},
 		socialLinks: [
 			{
 				icon: "github",
