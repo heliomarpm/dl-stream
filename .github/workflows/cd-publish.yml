@@ -84,7 +84,7 @@ jobs:
           npm run build
 
       - name: Publish NPM Package
-        run: npm publish --provenance --access=public
+        run: npm publish --provenance --access public
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
@@ -127,7 +127,7 @@ jobs:
         run: npm pack --dry-run
 
       - name: Publish GPR
-        run: npm publish --provenance --access=public
+        run: npm publish --provenance --access public
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
